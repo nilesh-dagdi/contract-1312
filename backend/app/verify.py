@@ -828,24 +828,32 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
             for c in ([primary] + agree)
         )
         green = grounded and support and conf >= 0.7 and not disagree and not rule_conflict
-        if green and v3_active and (reconciled or primary.source == "reconcile" or len(agree_layers) < 2):
-            green = False
-        if green and checks["out_of_window"]:
+        # A grounded + supported deterministic R1 rule is itself a trustworthy
+        # independent read; the v3 LLM passes are additive corroboration, not a
+        # veto over it. Without this exemption a differently-phrased LLM read would
+        # demote a correct composed value below the Phase 1 bar.
+        authoritative_rule = primary.source == "rule" and grounded and support
+        if green and v3_active and not authoritative_rule:
+            if (reconciled or primary.source == "reconcile" or len(agree_layers) < 2
+                    or checks["out_of_window"]):
+                green = False
+        elif green and checks["out_of_window"] and not authoritative_rule:
             green = False
         status = "present" if green else "needs_review"
         note = ""
-        if not grounded:
-            note = "Value found but the supporting quote could not be located on the page; verify manually."
-        elif not support:
-            note = "Quote located but it does not clearly contain the extracted value; verify manually."
-        elif disagree or rule_conflict:
-            note = "Sources disagree on this attribute; review the conflicting evidence."
-        elif checks["out_of_window"]:
-            note = "Quote was found only outside the window that produced it; capped for review."
-        elif v3_active and (reconciled or primary.source == "reconcile"):
-            note = "Resolved by reconciling conflicting quotes; review the supporting evidence."
-        elif v3_active and len(agree_layers) < 2:
-            note = "Only one reader states this value; review before accepting."
+        if not green:
+            if not grounded:
+                note = "Value found but the supporting quote could not be located on the page; verify manually."
+            elif not support:
+                note = "Quote located but it does not clearly contain the extracted value; verify manually."
+            elif disagree or rule_conflict:
+                note = "Sources disagree on this attribute; review the conflicting evidence."
+            elif checks["out_of_window"]:
+                note = "Quote was found only outside the window that produced it; capped for review."
+            elif v3_active and (reconciled or primary.source == "reconcile"):
+                note = "Resolved by reconciling conflicting quotes; review the supporting evidence."
+            elif v3_active and len(agree_layers) < 2:
+                note = "Only one reader states this value; review before accepting."
         final_value = _final_value(field, primary.value)
         evidence = _dedup([e for c in ([primary] + agree) for e in c.quotes])
         if not _is_composed(primary):

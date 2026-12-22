@@ -230,6 +230,26 @@ def test_merge_field_caps_single_v3_read_and_honours_reconcile() -> None:
     assert r2.status == "present"
 
 
+def test_grounded_rule_stays_present_under_v3_despite_llm_phrasing() -> None:
+    p = _mpage(1, "License Fee: INR 12,90,000 plus taxes.")
+    a = Aligner([p])
+    fee = FIELD_BY_ID["license_fees_payment_tranches"]
+    rule = Candidate(source="rule", value="INR 12,90,000 plus taxes", confidence=0.92,
+                     note="rule:fees-composed",
+                     quotes=[Evidence(page=1, quote="License Fee: INR 12,90,000 plus taxes")])
+    pass_f = Candidate(source="pass_f", value="USD 150,000", confidence=0.8, window_id="S1",
+                       quotes=[Evidence(page=1, quote="USD 150,000")])
+    pass_t = Candidate(source="pass_t", value="the licence fee", confidence=0.7, window_id="T:fees",
+                       quotes=[Evidence(page=1, quote="License Fee")])
+    win = {"S1": "USD 150,000 License Fee: INR 12,90,000 plus taxes.", "T:fees": "USD 150,000 License Fee: INR 12,90,000 plus taxes."}
+    r = merge_field(fee, [rule, pass_f, pass_t], a, {1: p}, window_text_by_id=win)
+    assert r.status == "present"
+    assert r.value == "INR 12,90,000 plus taxes"
+    assert r.note == ""
+    assert r.checks["conflict"] is False
+    assert r.checks["independent_reads"] < 2
+
+
 def test_merge_field_triggers_reconcile_on_conflict() -> None:
     p = _mpage(1, "License Fee: INR 12,90,000 plus taxes.\nTotal consideration INR 15,00,000 elsewhere.")
     a = Aligner([p])
