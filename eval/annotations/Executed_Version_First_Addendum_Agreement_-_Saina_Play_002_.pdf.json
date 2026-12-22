@@ -1,0 +1,217 @@
+{
+  "doc_id": "8ca324a9bf2446fc",
+  "filename": "Executed Version First Addendum Agreement - Saina Play (002).pdf",
+  "sha256": "5cade5f02364d6df4d390f560b71b1e8e70f9b6f52c3e31dc2f4e4cc8551c92b",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "present",
+      "value": "3 (three) years from the effective date of this Addendum Agreement for all the above Licensed Movie(s). For sake of clarity, the License Period mentioned herein refers to the Licensed Movie(s) licensed under this Addendum only.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.12909,
+            0.85925,
+            0.24091
+          ],
+          "quote": "License Period | 3 (three) years from the effective date of this Addendum Agreement for all the above Licensed Movie(s). For sake of clarity, the License Period mentioned herein refers to the Licensed Movie(s) licensed under this Addendum only."
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "Worldwide",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.78182,
+            0.85925,
+            0.83818
+          ],
+          "quote": "Licensed Territory/ies (\"Territory\") | Worldwide"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.118,
+            0.78182,
+            0.3498,
+            0.83818
+          ],
+          "quote": "Licensed Territory/ies (\"Territory\") | Worldwide"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "Malayalam, Tamil, Telugu",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.40879,
+            0.85925,
+            0.42788
+          ],
+          "quote": "Original Language | Malayalam, Tamil, Telugu"
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "needs_review",
+      "value": "Rs. 1,70,000/- (Rupees One Lakh Seventy Thousand) aggregating to Rs. 85,00,000/- (Rupees Eighty-Five Lacs). The License Fee is exclusive of GST and subject to applicable TDS at source.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.42788,
+            0.85925,
+            0.54
+          ],
+          "quote": "The License Fees payable for each title of the Additional Batch shall be Rs. 1,70,000/- (Rupees One Lakh Seventy Thousand) aggregating to Rs. 85,00,000/- (Rupees Eighty-Five Lacs). The License Fee is exclusive of GST and subject to applicable TDS at source."
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.42788,
+            0.85925,
+            0.54
+          ],
+          "quote": "Licensee shall pay the above-mentioned License Fee to the Licensor in the following manner: a. 50% (fifty percent) of the License Fees shall be payable upon execution of this Addendum Agreement; b. 50% (fifty percent) of the License Fees shall be payable upon 10(ten) days from the completion of the delivery of the full Additional Batch of the Licensed Movie(s)."
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "subtitling_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Non-exclusive",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.24091,
+            0.85925,
+            0.40879
+          ],
+          "quote": "R8: Exclusivity | Non- Exclusive"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.24091,
+            0.85925,
+            0.40879
+          ],
+          "quote": "Non- Exclusive"
+        }
+      ]
+    },
+    "holdback": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "excluded_rights": {
+      "status": "present",
+      "value": "The Licensee shall be entitled to exploit the Licensed Rights on only 5 (five) channels for each original language, as specified in the Schedule I herein, including the right to promote the Licensed Content through the Licensee's social media platforms. All rights not explicitly mentioned herein are reserved with the Licensor",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.24091,
+            0.85925,
+            0.40879
+          ],
+          "quote": "The Licensee shall be entitled to exploit the Licensed Rights on only 5 (five) channels for each original language, as specified in the Schedule I herein, including the right to promote the Licensed Content through the Licensee's social media platforms. All rights not explicitly mentioned herein are reserved with the Licensor"
+        }
+      ]
+    },
+    "specific_restrictions": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "Non-Exclusive SVOD, AVOD and You Tube Clip Rights (including full movie and clip rights) via Licensed Platform Only.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.24091,
+            0.85925,
+            0.40879
+          ],
+          "quote": "Non-Exclusive SVOD, AVOD and You Tube Clip Rights (including full movie and clip rights) via Licensed Platform Only."
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.3498,
+            0.24091,
+            0.85925,
+            0.40879
+          ],
+          "quote": "Licensed Rights | For Additional Batch - Non-Exclusive SVOD, AVOD and You Tube Clip Rights (including full movie and clip rights) via Licensed Platform Only. The Licensee shall be entitled to exploit the Licensed Rights on only 5 (five) channels for each original language, as specified in the Schedule I herein, including the right to promote the Licensed Content through the Licensee's social media platforms. All rights not explicitly mentioned herein are reserved with the Licensor"
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "present",
+      "value": "Telugu Flix - https://www.youtube.com/@TeluguFlix-q6v Saina Kollywood Movies - https://www.youtube.com/@SainaKollywoodMovies Saina Movies - https://www.youtube.com/@SainaMoviesOfficial/ Saina Play - Tamil Movies - https://www.youtube.com/channel/UC6sFb0zqcy1WGiyZFlih-3A Saina Play Telugu - https://www.youtube.com/channel/UCPSaxlv43B78dC4vku8u0IA",
+      "evidence": [
+        {
+          "page": 6,
+          "bbox": [
+            0.11765,
+            0.14879,
+            0.56955,
+            0.16422
+          ],
+          "quote": "Telugu Flix - https://www.youtube.com/@TeluguFlix-q6v"
+        },
+        {
+          "page": 6,
+          "bbox": [
+            0.11765,
+            0.20606,
+            0.74379,
+            0.2215
+          ],
+          "quote": "Saina Kollywwood Movies - https://www.youtube.com/@SainaKollywoodMovies"
+        }
+      ]
+    }
+  }
+}

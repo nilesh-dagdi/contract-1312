@@ -1,0 +1,258 @@
+{
+  "doc_id": "edc739f44dd641eb",
+  "filename": "siddharth.pdf",
+  "sha256": "5280a7d43d71136eca10dfae7dc337f73fad6baf156e4db18a17f9971e3952bd",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "present",
+      "value": "1.5 (one and half) years starting from the Start Date and ending on the date as specifically mentioned in Annexure - B",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.08181,
+            0.91896,
+            0.21909
+          ],
+          "quote": "(i) The Term of this Agreement shall be for a specific period of 1.5(one and half) years starting from the Start Date and ending on the date as specifically mentioned in Annexure - B and/or unless terminated by the Parties in accordance with the provisions hereof."
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.08181,
+            0.91896,
+            0.21909
+          ],
+          "quote": "License Term and Licensed Runs | (i) The Term of this Agreement shall be for a specific period of 1.5(one and half) years starting from the Start Date and ending on the date as specifically mentioned in Annexure - B and/or unless terminated by the Parties in accordance with the provisions hereof. (ii) The Licensee may exploit the Licensed Content(s) for a single run along with 02 (two) natural repeats during the Term of this Agreement."
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "India only",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.44254,
+            0.66713,
+            0.91896,
+            0.68623
+          ],
+          "quote": "R11: Territory | India only"
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.44254,
+            0.66713,
+            0.91896,
+            0.68623
+          ],
+          "quote": "Territory | India only"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "[Hindi Language, Odiya Language]",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.24147,
+            0.91896,
+            0.26927
+          ],
+          "quote": "Licensed Language(s) | Odiya Language"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.2972,
+            0.91896,
+            0.33886
+          ],
+          "quote": "Language of Dubbing Rights (if applicable) | Dubbed in Odia language. It is agreed that the dubbing shall be done at Licensee's own cost with recourse to the Licensor."
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "present",
+      "value": "INR 12,90,000/- (Indian National Rupees Twelve Lacs Ninety Thousand only) plus applicable taxes",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.51816,
+            0.91896,
+            0.6553
+          ],
+          "quote": "The License Fee of INR 12,90,000/- (Indian National Rupees Twelve Lacs Ninety Thousand only) plus applicable taxes shall be payable by the Licensee in the following manner: a) 50% (fifty percent) of the License Fees shall be payable upon execution of this Agreement. b) 50% (fifty percent) of the License Fees shall be payable within 60 (sixty) days from the payment of the first tranche of the payment terms."
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.51816,
+            0.91896,
+            0.6553
+          ],
+          "quote": "Payment Terms | The License Fee of INR 12,90,000/- (Indian National Rupees Twelve Lacs Ninety Thousand only) plus applicable taxes shall be payable by the Licensee in the following manner: a) 50% (fifty percent) of the License Fees shall be payable upon execution of this Agreement. b) 50% (fifty percent) of the License Fees shall be payable within 60 (sixty) days from the payment of the first tranche of the payment terms."
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "present",
+      "value": "Dubbed in Odia language. It is agreed that the dubbing shall be done at Licensee's own cost with recourse to the Licensor.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.2972,
+            0.91896,
+            0.33886
+          ],
+          "quote": "Language of Dubbing Rights (if applicable) | Dubbed in Odia language. It is agreed that the dubbing shall be done at Licensee's own cost with recourse to the Licensor."
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.2972,
+            0.91896,
+            0.33886
+          ],
+          "quote": "It is agreed that the dubbing shall be done at Licensee's own cost with recourse to the Licensor."
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "present",
+      "value": "Not permitted",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.26927,
+            0.91896,
+            0.2972
+          ],
+          "quote": "Languages of Subtitling Rights (if applicable) | Not permitted"
+        },
+        {
+          "page": 3,
+          "bbox": [
+            0.44254,
+            0.06746,
+            0.9191,
+            0.34152
+          ],
+          "quote": "The Licensee shall not dub, translate, or subtitle the Licensed Content into any other language except as expressly permitted hereinabove."
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Non-exclusive",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.44254,
+            0.48908,
+            0.91896,
+            0.66713
+          ],
+          "quote": "R12: Exclusive/Non-Exclusive | ☒Non-Exclusive The Parties agree that the Licensor shall be entitled to exploit the Licensed Content(s) on an non-exclusive basis on channels/platforms owned and/or operated by the Licensor, its Affiliates and any third party authorized by the Licensor to manage the operations of such channels/platforms owned by the Licensor/ its Affiliates during the Term of this Agreement and within the Territory."
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.44254,
+            0.48908,
+            0.91896,
+            0.66713
+          ],
+          "quote": "Exclusive/Non-Exclusive | ☒Non-Exclusive The Parties agree that the Licensor shall be entitled to exploit the Licensed Content(s) on an non-exclusive basis on channels/platforms owned and/or operated by the Licensor, its Affiliates and any third party authorized by the Licensor to manage the operations of such channels/platforms owned by the Licensor/ its Affiliates during the Term of this Agreement and within the Territory."
+        }
+      ]
+    },
+    "holdback": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "present",
+      "value": "The Licensee shall not assign, transfer, or sub",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.44254,
+            0.87042,
+            0.91896,
+            0.91212
+          ],
+          "quote": "The Licensee shall not assign, transfer, or sub-"
+        }
+      ]
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "Satellite Pay TV Rights",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.44254,
+            0.48908,
+            0.91896,
+            0.66713
+          ],
+          "quote": "The Licensed Rights of the Licensed Content(s) means and include non-exclusive Satellite Pay TV Rights in the Licensed Content(s) for the Term and the Territory."
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.44254,
+            0.48908,
+            0.91896,
+            0.66713
+          ],
+          "quote": "The Licensed Rights of the Licensed Content(s) shall mean and include non-exclusive Satellite Pay TV Rights in the Licensed Content(s) for the Term and the Territory."
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    }
+  }
+}

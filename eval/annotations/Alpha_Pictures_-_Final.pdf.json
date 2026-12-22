@@ -1,0 +1,259 @@
+{
+  "doc_id": "714fb76169cf4505",
+  "filename": "Alpha Pictures - Final.pdf",
+  "sha256": "25d4c95f9d2b32c60bc1fd2439568533e8a7d301044c8771384c8f58dca8912b",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "present",
+      "value": "24 months starting no later than 1st August 2025 to 31st July 2027",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.39136,
+            0.35716,
+            0.9083,
+            0.37121
+          ],
+          "quote": "24 months starting no later than 1st August 2025 to 31st July 2027"
+        },
+        {
+          "page": 21,
+          "bbox": [
+            0.12235,
+            0.68161,
+            0.46005,
+            0.69899
+          ],
+          "quote": "License period : 24 months starting 1st August 2025"
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "Worldwide",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.39136,
+            0.62028,
+            0.48222,
+            0.63334
+          ],
+          "quote": "Worldwide"
+        },
+        {
+          "page": 23,
+          "bbox": [
+            0.06262,
+            0.10932,
+            0.96741,
+            0.14239
+          ],
+          "quote": "Licensed Territory/ies | Worldwide"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "present",
+      "value": "Air India and airlines originating from Sanctioned countries - North Korea, Russia, Belarus, and The Donetsk and Luhansk People's Republics, Crimea regions of Ukraine, Iran, Syria, Sudan, Cuba and Crimea and any other country that might come under sanction during the License Period",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.39136,
+            0.67065,
+            0.67572,
+            0.68371
+          ],
+          "quote": "All Airlines including AIESL operating independently with aircrafts for PM of India, but excluding Air India."
+        },
+        {
+          "page": 24,
+          "bbox": [
+            0.20157,
+            0.51511,
+            0.96743,
+            0.61236
+          ],
+          "quote": "Licensee shall not license to Air India (Except AIESL) and airlines originating from Sanctioned countries - North Korea, Russia, Belarus, and The Donetsk and Luhansk People's Republics, Crimea regions of Ukraine, Iran, Syria, Sudan, Cuba and Crimea and any other country that might come under sanction during the License Period"
+        }
+      ]
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "Original Language (Hindi and Tamil), English dubbing rights at licensee's cost, Arabic dubbing rights specific to airlines in UAE",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.12961,
+            0.18495,
+            0.95673,
+            0.28073
+          ],
+          "quote": "Licensed Rights​ Arabic and English dubbing rights at licensee's cost Dubbing Rights Yes, In English at Licensee's cost. Licensor to share English SRT file with Subtitling Rights Licensee. Subtitling Rights for all international languages."
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.39136,
+            0.81928,
+            0.78796,
+            0.83235
+          ],
+          "quote": "Hindi and Tamil (as mentioned in the table above)"
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "present",
+      "value": "USD 73,000 (Net of WHT)",
+      "evidence": [
+        {
+          "page": 3,
+          "bbox": [
+            0.39136,
+            0.3283,
+            0.60174,
+            0.34136
+          ],
+          "quote": "License Fees/Royalty Licensee to pay signing amount of 25% i.e., USD 18,250 within 15 days from contract signing which shall be no later than 30th May 2025 The remaining payments shall be paid in 3 instalments 1st instalment: USD 18,250 to be paid on or before 10th July 2025 2nd instalment : USD 18,250 to be paid on or before 10th Sept 2025 3rd instalment : USD 18,250 to be paid on or before 10th Nov 2025 All payments are Net of WHT"
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "needs_review",
+      "value": "Yes, In English at Licensee's cost. Licensor to share English SRT file with Licensee.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.39136,
+            0.25235,
+            0.95673,
+            0.26541
+          ],
+          "quote": "Dubbing Rights Yes, In English at Licensee's cost. Licensor to share English SRT file with Licensee."
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "present",
+      "value": "Subtitling Rights for all international languages.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.39136,
+            0.26766,
+            0.84966,
+            0.28073
+          ],
+          "quote": "Subtitling Rights Licensee. Subtitling Rights for all international languages."
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.12961,
+            0.25947,
+            0.26425,
+            0.27254
+          ],
+          "quote": "Subtitling Rights"
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Exclusive",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.39136,
+            0.7794,
+            0.46848,
+            0.79247
+          ],
+          "quote": "Exclusive"
+        },
+        {
+          "page": 8,
+          "bbox": [
+            0.2995,
+            0.14773,
+            0.88208,
+            0.16079
+          ],
+          "quote": "Airborne Rights : \"Airborne Rights\" shall mean the non-exclusive right to"
+        }
+      ]
+    },
+    "holdback": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "present",
+      "value": "The Licensee shall not have any right to dub or sub-title the Licensed",
+      "evidence": [
+        {
+          "page": 8,
+          "bbox": [
+            0.20386,
+            0.48951,
+            0.88116,
+            0.50257
+          ],
+          "quote": "The Licensee shall not have any right to dub or sub-title the Licensed"
+        }
+      ]
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "Satellite Rights, IPTV, FTA, Pay TV, Terrestrial TV, On Demand Rights (including NVOD, SVOD, TVOD, FVOD, AVOD), Mobile Rights, Digital Platform Broadcast, Internet Rights, OTT/OTT Rights, Airborne Rights",
+      "evidence": [
+        {
+          "page": 6,
+          "bbox": [
+            0.15101,
+            0.35425,
+            0.88159,
+            0.42163
+          ],
+          "quote": "\"IPTV\" shall mean an Internet protocol television system where a digital television service is delivered by using Internet protocol over a network infrastructure, which may include delivery by a broadband connection or DSL cable connection with a set-top-box for exhibition on any Exhibition Device;"
+        },
+        {
+          "page": 6,
+          "bbox": [
+            0.15101,
+            0.55176,
+            0.88195,
+            0.61914
+          ],
+          "quote": "\"Mobile Rights\" shall mean the right to distribute the Licensed Program in the Territory for reception and viewing in an intelligible form on a Mobile Device where the communication link(s) used in such delivery comprises, at least in part, Mobile Communications Technology and/or Mobile Broadcast Technology;"
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    }
+  }
+}

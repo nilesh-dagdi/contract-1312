@@ -1,0 +1,229 @@
+{
+  "doc_id": "aa0298e96b9c4954",
+  "filename": "FWD Complete with Docusign FilmKaravan Master Sales Service  Agreement Draft - 29.10.2026.docx.pdf",
+  "sha256": "111bd3dd4adf58acbdb931a954ce7d937ab541afbe3475e5963de918bcffbe1b",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "present",
+      "value": "The Agreement shall be valid for a period of two (2) years from the Effective Date",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.1687,
+            0.75864,
+            0.88394,
+            0.77694
+          ],
+          "quote": "Term. On expiry of the Term this Agreement shall be automatically terminated unless the Agreement is renewed on mutually agreed terms to be recorded in writing and signed by both Parties, The Licensee shall notify the Licensor in writing of the upcoming expiry of the Term at least four (4) months days prior to the date of expiration, to enable the Parties to discuss and negotiate a possible renewal or extension."
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "Worldwide",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.1687,
+            0.73666,
+            0.34602,
+            0.75496
+          ],
+          "quote": "4. Territory: Worldwide"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.1687,
+            0.73666,
+            0.34602,
+            0.75496
+          ],
+          "quote": "Territory: Worldwide"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "Hindi",
+      "evidence": [
+        {
+          "page": 12,
+          "bbox": [
+            0.56656,
+            0.21781,
+            0.95753,
+            0.30859
+          ],
+          "quote": "R4: 3. Sam Bahadur | Hindi | iTunes & Google Play | Worldwide except Papua New Guinea and Guinea"
+        },
+        {
+          "page": 12,
+          "bbox": [
+            0.56656,
+            0.21781,
+            0.76955,
+            0.25577
+          ],
+          "quote": "R3: 2. Kerala Story | Hindi | iTunes & Google Play | Worldwide"
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "dubbing_rights": {
+      "status": "needs_review",
+      "value": "The Licensee shall not have any right to dub the Licensed Content in any language",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.1687,
+            0.12119,
+            0.79436,
+            0.1387
+          ],
+          "quote": "The Licensee shall not have any right to dub the Licensed Content in any language."
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "needs_review",
+      "value": "The Licensor shall provide the Licensee with subtitle SRT files for such languages that the",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.1687,
+            0.14348,
+            0.88375,
+            0.161
+          ],
+          "quote": "The Licensor shall provide the Licensee with subtitle SRT files for such languages that the"
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Exclusive",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.1687,
+            0.27793,
+            0.88385,
+            0.29623
+          ],
+          "quote": "Licensor hereby grants the Licensee EXCLUSIVE TVOD DIGITAL RIGHTS in connection"
+        }
+      ]
+    },
+    "holdback": {
+      "status": "present",
+      "value": "Not Applicable.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.68962,
+            0.63928,
+            0.87882,
+            0.71573
+          ],
+          "quote": "Not Applicable."
+        }
+      ]
+    },
+    "excluded_rights": {
+      "status": "present",
+      "value": "All rights not specifically and expressly granted to the Licensee by this Agreement or otherwise created, devised, invented or made available after the date of this Agreement are reserved by the Licensor.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.1687,
+            0.25595,
+            0.88336,
+            0.30343
+          ],
+          "quote": "All rights not specifically and expressly granted to the Licensee by this Agreement or otherwise created, devised, invented or made available after the date of this Agreement are reserved by the Licensor."
+        }
+      ]
+    },
+    "specific_restrictions": {
+      "status": "present",
+      "value": "Licensee shall not be permitted to use such themes and background score forming a part of the Licensed Content on a standalone basis; Licensee shall not have any right to dub the Licensed Content in any language; Licensee shall notify Licensor of editing, alteration or modification and such editing, alteration or modification shall not impair the integrity or quality of the Licensed Content",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.1687,
+            0.77778,
+            0.88374,
+            0.82555
+          ],
+          "quote": "The Licensee shall not be permitted to use such themes and background score forming a part of the Licensed Content on a standalone basis"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.1687,
+            0.12119,
+            0.79436,
+            0.1387
+          ],
+          "quote": "Licensee shall not have any right to dub the Licensed Content in any language."
+        }
+      ]
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "TVOD DIGITAL RIGHTS",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.1687,
+            0.27793,
+            0.88385,
+            0.29623
+          ],
+          "quote": "Licensor hereby grants the Licensee EXCLUSIVE TVOD DIGITAL RIGHTS in connection with (i) the licensing and distribution of the Licensed Content throughout the Territory and for the Term via the Licensed Channels (i.e. Google Play & iTunes) only,"
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.1687,
+            0.27793,
+            0.88385,
+            0.29623
+          ],
+          "quote": "Licensor hereby grants the Licensee EXCLUSIVE TVOD DIGITAL RIGHTS in connection"
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    }
+  }
+}

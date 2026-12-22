@@ -1,0 +1,260 @@
+{
+  "doc_id": "1d8646472ffc438d",
+  "filename": "RDC MEDIA KOO KOO tv _ 73 movies_ partially signed copy by client _August 26.pdf",
+  "sha256": "7b9fb97d2a411c29a98d01b1b676d4969eb2bc8f5d4f4c6093105b539c50c901",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "present",
+      "value": "3 (three) years from the Effective Date and shall continue as detailed in Annexure B for each Licensed Content, unless terminated in accordance to the terms of this Agreement.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3712,
+            0.19327,
+            0.90459,
+            0.23887
+          ],
+          "quote": "11 | License Period | 3 (three) years from the Effective Date and shall continue as detailed in Annexure B for each Licensed Content, unless terminated in accordance to the terms of this Agreement."
+        }
+      ]
+    },
+    "territory": {
+      "status": "needs_review",
+      "value": "Worldwide excluding China & Japan; Bhutan, Nepal, Sri Lanka, Maldives, India & Pakistan",
+      "evidence": [
+        {
+          "page": 15,
+          "bbox": [
+            0.78859,
+            0.46707,
+            0.97075,
+            0.58167
+          ],
+          "quote": "R10: 6 | Ichhadhari King Cobra | Hindi | English only | Bhutan, Nepal, Sri Lanka, Maldives, India & Pakistan | Yes | 22-Aug-26 | 21-Jul-29 | Srinidhi Shetty, Irfan Pathan, Roshan Mathew, And Miya George"
+        },
+        {
+          "page": 15,
+          "bbox": [
+            0.55729,
+            0.34479,
+            0.97075,
+            0.46707
+          ],
+          "quote": "R5: 5 | Bimbisaara | Hindi | English only | Worldwide excluding China & Japan | Yes | 22-Aug-26 | 21-Aug-29 | Kalyan Ram, Samyutha Menon, Catherin Therisa And Others"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "present",
+      "value": "China & Japan",
+      "evidence": [
+        {
+          "page": 15,
+          "bbox": [
+            0.40341,
+            0.3904,
+            0.50851,
+            0.46707
+          ],
+          "quote": "R5: 5 | Bimbisaara | Hindi | English only | Worldwide excluding China & Japan | Yes | 22-Aug-26 | 21-Aug-29 | Kalyan Ram, Samyutha Menon, Catherin Therisa And Others"
+        }
+      ]
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "Hindi and English only",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.18055,
+            0.45096,
+            0.3712,
+            0.46664
+          ],
+          "quote": "Original Language | Hindi"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.3712,
+            0.12159,
+            0.90459,
+            0.15736
+          ],
+          "quote": "R3: 9 | Subtitling Rights | As detailed in Annexure B."
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "present",
+      "value": "INR 2,30,00,000/- (Indian Rupees Two Crores and Thirty Lakh only) plus applicable taxes",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3712,
+            0.51281,
+            0.90459,
+            0.58865
+          ],
+          "quote": "In lieu of the rights licensed by the Licensor to the Licensee, the Licensee shall pay the Licensor INR 2,30,00,000/- (Indian Rupees Two Crores and Thirty Lakh only) plus applicable taxes,(\"License Fee\")"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.3712,
+            0.51281,
+            0.90459,
+            0.58865
+          ],
+          "quote": "i. INR 1,15,00,000/- (Indian Rupees One Crore and Fifteen Lakhs only) shall be paid immediately upon signing of this Agreement by both Parties (\"First Tranche\")"
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "present",
+      "value": "Not Permitted",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3712,
+            0.08572,
+            0.90459,
+            0.12159
+          ],
+          "quote": "Dubbing Rights | Not Permitted"
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "needs_review",
+      "value": "The Licensee shall not have any right to dub or sub-title the Licensed Movie(s)/Program(s)",
+      "evidence": [
+        {
+          "page": 5,
+          "bbox": [
+            0.20435,
+            0.29631,
+            0.88379,
+            0.31082
+          ],
+          "quote": "The Licensee shall not have any right to dub or sub-title the Licensed Movie(s)/Program(s)"
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Non-exclusive",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3712,
+            0.43543,
+            0.90459,
+            0.45096
+          ],
+          "quote": "R14 | Exclusivity | Non-exclusive"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.3712,
+            0.43543,
+            0.90459,
+            0.45096
+          ],
+          "quote": "Exclusivity | Non-exclusive"
+        }
+      ]
+    },
+    "holdback": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "present",
+      "value": "The Licensee shall not have any right to dub or sub-title the Licensed Movie(s)/Program(s) in any language except as provided and agreed in the Commercial Terms. Licensee may advertise and promote the Licensed Movie(s)/Program(s) during the Licensed Period for such Licensed Movie(s)/Program(s) using the Advertisement Materials. Licensee shall comply with contractual restrictions and all credit and advertising instructions furnished by Licensor to Licensee.",
+      "evidence": [
+        {
+          "page": 5,
+          "bbox": [
+            0.20435,
+            0.29631,
+            0.88379,
+            0.32582
+          ],
+          "quote": "The Licensee shall not have any right to dub or sub-title the Licensed Movie(s)/Program(s) in any language except as provided and agreed in the Commercial Terms."
+        },
+        {
+          "page": 5,
+          "bbox": [
+            0.20435,
+            0.29631,
+            0.88379,
+            0.31082
+          ],
+          "quote": "The Licensee shall not have any right to dub or sub-title the Licensed Movie(s)/Program(s)"
+        }
+      ]
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "On Demand Rights | Non-exclusive, FVOD, AVOD and SVOD only (Full length Licensed Movies/Programs) and Clip Rights for Licensed Movies/ Program(s)only",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.3712,
+            0.39168,
+            0.9046,
+            0.90485
+          ],
+          "quote": "Licensed Rights | Exclusivity/ Non- exclusivity | Remarks On Demand Rights | Non-exclusive, License | FVOD, AVOD and SVOD only (Full length Licensed Movies/Programs) and Clip Rights for Licensed Movies/ Program(s)only"
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "present",
+      "value": "[{'name': 'RDC Movie', 'link': 'https://www.youtube.com/channel/UCX3wXnsJnWxHZfqle6fLZKw'}, {'name': 'RDC South Dubbed', 'link': 'https://www.youtube.com/channel/UCOOiD1QMZG8fwH9oGdGIuUQ'}, {'name': 'RDC Film Talkies', 'link': 'https://www.youtube.com/channel/UCyZ5Ybv8cI4ai5oIYkFu3bg'}, {'name': 'RDC Movie Club', 'link': 'https://www.youtube.com/channel/UCHpdQ_6Rzzf38S5Q37j3kHA'}, {'name': 'RDC Bollywood Dhamal', 'link': 'https://www.youtube.com/channel/UCSUPv-fH4NELmYTXAZYM92w'}]",
+      "evidence": [
+        {
+          "page": 20,
+          "bbox": [
+            0.17974,
+            0.15668,
+            0.38935,
+            0.18771
+          ],
+          "quote": "Sr. No. | Name of Licensee's YouTube Channel | Link to the YouTube Channel"
+        },
+        {
+          "page": 20,
+          "bbox": [
+            0.38935,
+            0.18771,
+            0.95592,
+            0.20638
+          ],
+          "quote": "1 | RDC Movie | https://www.youtube.com/channel/UCX3wXnsJnWxHZfqle6fLZKw"
+        }
+      ]
+    }
+  }
+}

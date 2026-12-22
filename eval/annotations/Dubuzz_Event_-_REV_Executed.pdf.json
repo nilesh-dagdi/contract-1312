@@ -1,0 +1,229 @@
+{
+  "doc_id": "65155d4a5e3549e8",
+  "filename": "Dubuzz Event - REV_Executed.pdf",
+  "sha256": "0109d5f5f01f3c62a0751ea25f134f654e9586fe5df22d1ba47cf877561653db",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "present",
+      "value": "1st July 2026 until 30th June 2029 Tranche 2 and Tranche 3 The License Period for titles forming part of the second and third tranches shall be identified, agreed, and licensed pursuant to mutually executed written amendments to this Agreement.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.50619,
+            0.12,
+            0.855,
+            0.23795
+          ],
+          "quote": "1stJuly 2026 until 30thJune 2029 Tranche 2 and Tranche 3 The License Period for titles forming part of the second and third tranches shall be identified, agreed, and licensed pursuant to mutually executed written amendments to this Agreement."
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "Pakistan only",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.50619,
+            0.23795,
+            0.855,
+            0.35589
+          ],
+          "quote": "Licensed Territory | Pakistan only"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "needs_review",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "Hindi with English subtitles.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.15738,
+            0.82768,
+            0.50619,
+            0.94563
+          ],
+          "quote": "Original Language | Hindi"
+        },
+        {
+          "page": 3,
+          "bbox": [
+            0.51503,
+            0.23035,
+            0.86561,
+            0.33759
+          ],
+          "quote": "Authorized Language | Hindi with English subtitles."
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "present",
+      "value": "License fee for the Licensed Program mentioned in Annexure 1 shall be 100,000 USD net of taxes Taxes at the applicable rate shall be borne by Licensee over and above the License Fees. The total amount of License Fees shall be paid by the Licensee to the Licensor as per the Payment Terms detailed in Commercial Terms. For the Licensed Program(s) mentioned in Annexure 1 On signing of agreement - USD 28000 31st August 2026 - USD 12,000 31st September 2026 - USD 12,000 30th October 2026 - USD 12,000 31st November 2026 - USD 12,000 30th December 2026 - USD 12,000 31st January 2027 -USD 12,000 Delivery material will commence within 10 days of receiving the signing advance of license fee as mentioned in the payment terms every year Licensee to make payment as per above mentioned payment terms.",
+      "evidence": [
+        {
+          "page": 3,
+          "bbox": [
+            0.51503,
+            0.55205,
+            0.86561,
+            0.65928
+          ],
+          "quote": "Payment Terms | For the Licensed Program(s) mentioned in Annexure 1 On signing of agreement - USD 28000 31st August 2026 - USD 12,000 31st September 2026 - USD 12,000 30th October 2026 - USD 12,000 31st November 2026 - USD 12,000 30th December 2026 - USD 12,000"
+        },
+        {
+          "page": 11,
+          "bbox": [
+            0.23539,
+            0.23856,
+            0.85208,
+            0.26792
+          ],
+          "quote": "The total amount of License Fees shall be paid by the Licensee to the Licensor as per the Payment Terms detailed in Commercial Terms."
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "present",
+      "value": "Not Allowed",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.51769,
+            0.65038,
+            0.86826,
+            0.70466
+          ],
+          "quote": "Dubbing Rights | Not Allowed"
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "present",
+      "value": "English (at Licensee's cost)",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.51769,
+            0.70466,
+            0.86826,
+            0.75894
+          ],
+          "quote": "Subtitling Rights | English (at Licensee's cost)"
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Exclusive AVOD & SVOD for Urduflix Non-exclusive for Youtube and Facebook",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.50619,
+            0.70974,
+            0.855,
+            0.82768
+          ],
+          "quote": "Exclusivity | For Pakistan only Exclusive AVOD & SVOD for Urduflix Non-exclusive for Youtube and Facebook."
+        }
+      ]
+    },
+    "holdback": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "present",
+      "value": "The Licensee shall not have any right to dub or sub-title the Licensed",
+      "evidence": [
+        {
+          "page": 8,
+          "bbox": [
+            0.23579,
+            0.63246,
+            0.85046,
+            0.64757
+          ],
+          "quote": "The Licensee shall not have any right to dub or sub-title the Licensed"
+        }
+      ]
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "OTT, YT, FB",
+      "evidence": [
+        {
+          "page": 20,
+          "bbox": [
+            0.73987,
+            0.83354,
+            0.8824,
+            0.8527
+          ],
+          "quote": "\"R2: 1 | Rangbazz | 9 | 30 | OTT,YT, FB\""
+        },
+        {
+          "page": 20,
+          "bbox": [
+            0.73987,
+            0.83354,
+            0.8824,
+            0.8527
+          ],
+          "quote": "\"R3: 2 | Qubool hai | 10 | 25 | Only OTT\""
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "present",
+      "value": "Nation Drama :https://www.youtube.com/channel/UCf5KXHUfORWyJWR3A4ZdPYA Emaxty\"https://www.youtube.com/channel/UC33nfPpzhDFClprN- rpVVWw For Web Series: https://www.youtube.com/channel/UCbxaYZR-7jUFzZ4Sjipe5Q For Movies: https://www.youtube.com/channel/UcojtqScUrySoexeTiJUvGq https://www.youtube.com/channel/UC33nfPpzhDFClprN-rpVVWw Series: FACEBOOK https://www.facebook.com/Emaxty https://www.facebook.com/Emaxseries For Drama: https://www.facebook.com/Emaxtv https://www.facebook.com/Emaxtvoriqinal For Movies https://www.facebook.com/urduflixofficial htips://www.facebook.com/Emaxtvoriqinal",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.15738,
+            0.35589,
+            0.50619,
+            0.47384
+          ],
+          "quote": "Nation Drama :https://www.youtube.com/channel/UCf5KXHUfORWyJWR3A4ZdPYA Emaxty\"https://www.youtube.com/channel/UC33nfPpzhDFClprN- rpVVWw For Web Series: https://www.youtube.com/channel/UCbxaYZR-7jUFzZ4Sjipe5Q For Movies: https://www.youtube.com/channel/UcojtqScUrySoexeTiJUvGq https://www.youtube.com/channel/UC33nfPpzhDFClprN-rpVVWw Series: FACEBOOK https://www.facebook.com/Emaxty https://www.facebook.com/Emaxseries For Drama: https://www.facebook.com/Emaxtv https://www.facebook.com/Emaxtvoriqinal"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.15738,
+            0.35589,
+            0.50619,
+            0.47384
+          ],
+          "quote": "OTT-Urduflix For Drama YOUTUBE 2 Nation Drama :https://www.youtube.com/channel/UCf5KXHUfORWyJWR3A4ZdPYA Emaxty\"https://www.youtube.com/channel/UC33nfPpzhDFClprN- rpVVWw For Web Series: https://www.youtube.com/channel/UCbxaYZR-7jUFzZ4Sjipe5Q For Movies: https://www.youtube.com/channel/UcojtqScUrySoexeTiJUvGq https://www.youtube.com/channel/UC33nfPpzhDFClprN-rpVVWw Series: FACEBOOK https://www.facebook.com/Emaxty https://www.facebook.com/Emaxseries For Drama: https://www.facebook.com/Emaxtv https…"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Env / secrets
+.env
+backend/.env
+
+# Data and generated artifacts
+backend/data/
+*.db
+*.sqlite*
+*.pdf
+cz-deploy.tgz
+
+# Node / build output
+frontend/node_modules/
+frontend/dist/
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db

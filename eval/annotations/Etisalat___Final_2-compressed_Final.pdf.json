@@ -1,0 +1,238 @@
+{
+  "doc_id": "8fbee1b0777847c0",
+  "filename": "Etisalat _ Final_2-compressed_Final.pdf",
+  "sha256": "f58a8baa7010f6608f8f9c846bcd03cb03aec8d9a61f20ea06862a016fd484d2",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "needs_review",
+      "value": "The Licensee can air the Licensed Program for year 1,year 2 and year 3 as per the following: Year1-15thJuly2024-14th July2025 Year2-15th July 2025-14th July2026 Year3-15thJuly 2026-14th July 2027 The Termfor exploitation of the Licensed Program underthis License Agreement as mentioned in Annexure 1 shall be for a period of1year(i.e from15thJuly 2024until14thJuly 2025)",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.51294,
+            0.37813,
+            0.86489,
+            0.49125
+          ],
+          "quote": "The Licensee can air the Licensed Program for year 1,year 2 and year 3 as per the following: Year1-15thJuly2024-14th July2025 Year2-15th July 2025-14th July2026 Year3-15thJuly 2026-14th July 2027 The Termfor exploitation of the Licensed Program underthis License Agreement as mentioned in Annexure 1 shall be for a period of1year(i.e from15thJuly 2024until14thJuly 2025)."
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "GCC, Algeria, Djibouti, Egypt, Jordan, Mauritania, Morocco, Tunisia, Lebanon, Syria, Iraq, Sudan, South Sudan, Libya, Yemen, Somalia, Palestine and Israel.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.51294,
+            0.49125,
+            0.86489,
+            0.60437
+          ],
+          "quote": "Licensed Territory | entered into by the Parties. MENA which shallmean the following countries: GCC (comprising of Bahrain,Kuwait, Oman, Qatar,Saudi Arabia,UAE),Algeria, Djibouti,Egypt, Jordan,Mauritania, Morocco,Tunisia,Lebanon,Syria,Iraq,Sudan,SouthSudan, Libya,Yemen,Somalia, Palestine and Israel only."
+        },
+        {
+          "page": 28,
+          "bbox": [
+            0.1246,
+            0.47734,
+            0.26991,
+            0.50156
+          ],
+          "quote": "R18: GCC,Algeria, Djibouti, Egypt, Jordan,Mauritania, Morocco, Tunisia,Lebanon,Syria,Iraq, Sudan,South Sudan, Libya Yemen,Sumalia,Palestine and Israel"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "Hindi and regional movies and shows, Arabic dubbed movies and shows.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.51294,
+            0.15188,
+            0.86489,
+            0.265
+          ],
+          "quote": "Subtitling Rights | Yes,in Arabic(at Licensee's cost)."
+        },
+        {
+          "page": 3,
+          "bbox": [
+            0.39375,
+            0.2783,
+            0.62891,
+            0.34057
+          ],
+          "quote": "Original Language | Indian Regional languages and Hindi"
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "needs_review",
+      "value": "USD500,000+TAXES | USD600,000+TAXES | USD700,000+TAXES",
+      "evidence": [
+        {
+          "page": 3,
+          "bbox": [
+            0.15858,
+            0.58966,
+            0.62891,
+            0.7142
+          ],
+          "quote": "R8: YR1 USD500,000+TAXES YR2 USD 600.000+TAXES YR3 USD700,000+TAXES"
+        },
+        {
+          "page": 3,
+          "bbox": [
+            0.15858,
+            0.58966,
+            0.62891,
+            0.7142
+          ],
+          "quote": "Firstinstalment of50% upon execution ofthe Agreement for Year 1.For Year2 and3-50% upon execution of Content Amendment;Thisfirstinstalmentshall be payable within 10 days from date of this Agreement or Content Amendment as the case may be. Second instalmentof25% upon delivery ofall the content for each year and Third instalmentof25% upon technical acceptanceof materials for each year not later than 60 days from the date of delivery of all the materials by the Licensor Payment forinstalment2and3 t"
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "needs_review",
+      "value": "Not Allowed",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.28034,
+            0.77221,
+            0.39806,
+            0.82
+          ],
+          "quote": "Dubbing Rights | Not Allowed"
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "needs_review",
+      "value": "Yes,in Arabic(at Licensee's cost). English subtitling will be provided by Licensor (as per availability). In the event the Licensee does the English subtitling,the same will be at Licensee's cost",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.51294,
+            0.15188,
+            0.86489,
+            0.265
+          ],
+          "quote": "Yes,in Arabic(at Licensee's cost). English subtitling will be provided by Licensor (as per availability). In the event the Licensee does the English subtitling,the same will be at Licensee's cost"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.51294,
+            0.15188,
+            0.86489,
+            0.265
+          ],
+          "quote": "Subtitling Rights | Yes,in Arabic(at Licensee's cost). English subtitling will be provided by Licensor (as per availability). In the event the Licensee does the English subtitling,the same will be at Licensee's cost."
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Non-exclusive",
+      "evidence": [
+        {
+          "page": 3,
+          "bbox": [
+            0.39375,
+            0.21602,
+            0.62891,
+            0.2783
+          ],
+          "quote": "Exclusivity | Non-exclusive"
+        },
+        {
+          "page": 28,
+          "bbox": [
+            0.26991,
+            0.57422,
+            0.41521,
+            0.59844
+          ],
+          "quote": "R22: Exclusivity | Non-exclusive"
+        }
+      ]
+    },
+    "holdback": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "present",
+      "value": "Licensee shall not institute any legalproceeding relating to theprotectionor enforcementofLicensorcopyrightsor Trademarkswithoutthe priorwrittenapproval of Licensor. Licensee shall use its best efforts to protect Licensor copyrights, trademarksandother intellectualpropertyrights,andshallcooperatefully withall enforcementandprotectioneffortsofLicensor.",
+      "evidence": [
+        {
+          "page": 14,
+          "bbox": [
+            0.22431,
+            0.26394,
+            0.84471,
+            0.34758
+          ],
+          "quote": "8.4 Licensee shallnot institute any legalproceeding relating to theprotectionor enforcementofLicensorcopyrightsor Trademarkswithoutthe priorwrittenapproval of Licensor. Licensee shall use its best efforts to protect Licensor copyrights, trademarksandother intellectualpropertyrights,andshallcooperatefully withall enforcementandprotectioneffortsofLicensor."
+        }
+      ]
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "Pay Cable | bed) 3 4 5 | 60 | 70 SVOD | Movies (Hindi and regional) Series (Zee5) | 5 7 | 6 AVOD | Movies (Arabic dubbed) Series (Arabic dubbed)",
+      "evidence": [
+        {
+          "page": 28,
+          "bbox": [
+            0.1246,
+            0.18672,
+            0.41521,
+            0.2836
+          ],
+          "quote": "R6: Pay Cable | bed) 3 4 5 | 60 | 70"
+        },
+        {
+          "page": 28,
+          "bbox": [
+            0.1246,
+            0.18672,
+            0.41521,
+            0.2836
+          ],
+          "quote": "R7: SVOD | Movies (Hindi and regional)"
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    }
+  }
+}

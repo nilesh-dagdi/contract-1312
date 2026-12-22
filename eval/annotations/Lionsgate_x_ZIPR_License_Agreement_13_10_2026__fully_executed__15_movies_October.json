@@ -1,0 +1,218 @@
+{
+  "doc_id": "684136eabb124940",
+  "filename": "Lionsgate x ZIPR License Agreement 13 10 2026_ fully executed_ 15 movies_October26.pdf",
+  "sha256": "f877e8c1267899774018fc657339567eb2976a2b5e14057262024112deb5676a",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "present",
+      "value": "3 (three) years from Start Date subject to receipt of payment of the full License Fees.",
+      "evidence": [
+        {
+          "page": 8,
+          "bbox": [
+            0.3597,
+            0.72033,
+            0.89309,
+            0.76612
+          ],
+          "quote": "License Period | 3 (three) years from Start Date subject to receipt of payment of the full License Fees."
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "As per Annexure B",
+      "evidence": [
+        {
+          "page": 8,
+          "bbox": [
+            0.3597,
+            0.23901,
+            0.89309,
+            0.26965
+          ],
+          "quote": "Licensed Territory | As per Annexure B"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "English language only",
+      "evidence": [
+        {
+          "page": 8,
+          "bbox": [
+            0.3597,
+            0.61302,
+            0.89309,
+            0.64879
+          ],
+          "quote": "Subtitling Rights | English language only"
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "needs_review",
+      "value": "INR 11,00,000/- (Rupees Eleven Lakhs Only) plus applicable taxes and charges",
+      "evidence": [
+        {
+          "page": 9,
+          "bbox": [
+            0.3597,
+            0.2983,
+            0.89311,
+            0.34408
+          ],
+          "quote": "License Fee | INR 11,00,000/- (Rupees Eleven Lakhs Only) plus applicable taxes and charges"
+        },
+        {
+          "page": 9,
+          "bbox": [
+            0.3597,
+            0.2983,
+            0.89311,
+            0.34408
+          ],
+          "quote": "all payments to Licensor will be subject to applicable withholding taxes in accordance with the applicable laws, except to the extent Licensor submits a lower / nil withholding certificate."
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "present",
+      "value": "Not Permitted",
+      "evidence": [
+        {
+          "page": 8,
+          "bbox": [
+            0.3597,
+            0.57711,
+            0.89309,
+            0.61302
+          ],
+          "quote": "Dubbing Rights | Not Permitted"
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "present",
+      "value": "English language only",
+      "evidence": [
+        {
+          "page": 8,
+          "bbox": [
+            0.3597,
+            0.61302,
+            0.89309,
+            0.64879
+          ],
+          "quote": "Subtitling Rights | English language only"
+        },
+        {
+          "page": 12,
+          "bbox": [
+            0.20435,
+            0.25113,
+            0.8836,
+            0.26565
+          ],
+          "quote": "The Licensee shall have the right to sub-title the Licensed Movie(s) only in English language"
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Non-exclusive",
+      "evidence": [
+        {
+          "page": 9,
+          "bbox": [
+            0.3597,
+            0.17574,
+            0.89311,
+            0.20638
+          ],
+          "quote": "Exclusivity | Non-Exclusive"
+        },
+        {
+          "page": 21,
+          "bbox": [
+            0.20435,
+            0.44655,
+            0.88331,
+            0.46106
+          ],
+          "quote": "and are not exclusive of each other, or of any other rights or remedies otherwise available to"
+        }
+      ]
+    },
+    "holdback": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "present",
+      "value": "Save and except as provided in the foregoing, the Licensee shall not edit, alter or modify the Licensed Movie(s) without the prior written approval of the Licensor. <br> Subject to Clause 6, Licensee shall not at any time delete or authorize the deletion and shall ensure that no other party deletes or authorizes the deletion, from the",
+      "evidence": [
+        {
+          "page": 12,
+          "bbox": [
+            0.20435,
+            0.2061,
+            0.88336,
+            0.22061
+          ],
+          "quote": "The Licensee shall not have any right to dub the Licensed Movie(s) in any language except"
+        },
+        {
+          "page": 14,
+          "bbox": [
+            0.20435,
+            0.25113,
+            0.88335,
+            0.28075
+          ],
+          "quote": "Save and except as provided in the foregoing, the Licensee shall not edit, alter or modify the Licensed Movie(s) without the prior written approval of the Licensor."
+        }
+      ]
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "Non-exclusive OTT SVOD Rights via all forms of internet and mobile telecommunication network (3G, 4G, 5G); wired and wireless, broadband network, fibre to the home, all forms of Wi-Fi.",
+      "evidence": [
+        {
+          "page": 8,
+          "bbox": [
+            0.3597,
+            0.36104,
+            0.89309,
+            0.57711
+          ],
+          "quote": "Licensed Rights | Licensor hereby grants to Licensee a Non-exclusive OTT SVOD Rights via all forms of internet and mobile telecommunication network (3G, 4G, 5G); wired and wireless, broadband network, fibre to the home, all forms of Wi-Fi."
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    }
+  }
+}

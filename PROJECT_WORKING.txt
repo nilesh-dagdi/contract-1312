@@ -1,0 +1,1000 @@
+================================================================================
+CONTRACTZEE 1308 - HOW THE PROJECT WORKS (FULL WALKTHROUGH)
+================================================================================
+This document explains, stage by stage, how a PDF/image enters the system, how
+text is extracted from it (native text layer, tables, OCR, Hindi fallback), how
+a document map and retrieval index are built, how the 14 contract attributes
+are found (deterministic rules + text LLM + vision LLM + judge),
+how quotes are located on the page as bounding boxes, how results are verified
+and merged, and how the UI, storage, editing and retention work.
+
+Primary source files referenced:
+  backend/app/api.py          HTTP endpoints, upload, edit, export
+  backend/app/pipeline.py     end-to-end job orchestration
+  backend/app/ingest.py       PDF -> CanonicalDocument (text, words, tables)
+  backend/app/ocr.py          PaddleOCR wrapper (English/Hindi fallback)
+  backend/app/layout.py       PP-StructureV3 table extraction
+  backend/app/models.py       Pydantic data contract for all stages
+  backend/app/docmap.py       sections / definitions / precedence clauses
+  backend/app/retrieve.py     BM25 ranking + excerpt building
+  backend/app/rules.py        R1 deterministic readers (per field)
+  backend/app/readers.py      R2 vision reader, R3 text reader, judge
+  backend/app/llm.py          Ollama HTTP client, JSON schemas, JSON repair
+  backend/app/align.py        quote -> page/bbox alignment
+  backend/app/verify.py       realignment, scoring, agreement, status
+  backend/app/storage.py      SQLite persistence
+  backend/app/render.py       page/thumbnail/crop rendering
+  backend/app/config.py       environment-driven settings
+  frontend/src/App.jsx        React review UI
+  eval/report.md              evaluation metrics
+
+--------------------------------------------------------------------------------
+1. HIGH-LEVEL ARCHITECTURE
+--------------------------------------------------------------------------------
+Browser -> FastAPI (API + built React SPA) on port 8096
+   |
+   +-- Job workspace: data/documents/<doc_id>/
+   |     original.pdf (or original.png/...)
+   |     canonical.json   (full extracted document model)
+   |     docmap.json      (sections, definitions, precedence clauses)
+   |     pages/page-NNNN.webp, thumb-NNNN.webp (render cache, 24h TTL)
+   |
+   +-- SQLite database: data/contractzee.db
+   |     documents, jobs, events, results, audits, meta
+   |
+   +-- Worker: in-process ThreadPoolExecutor, concurrency 1 by default
+         +-- PyMuPDF (native text, words, table finder, rendering)
+         +-- PaddleOCR (fallback for scanned pages, en + Devanagari)
+         +-- PP-StructureV3 (table extraction on OCR pages)
+         +-- Ollama: one text model (LLM_MODEL) for R3 text read + judge
+         +-- Ollama: one vision model (VLM_MODEL) for R2 vision cross-check
+         +-- BM25 + lexicons + structure (no embeddings, no reranker)
+
+Pipeline order:
+  upload -> validate/dedupe -> ingest -> docmap -> R1 rules -> R3 text reader
+  -> R2 vision reader -> aligner + verification/merge -> optional judge
+  -> save result -> UI review (accept/edit/export/delete)
+
+All model names come ONLY from environment variables (config.py). A test and
+the /api/health endpoint verify that no model literals are hardcoded in app code.
+
+--------------------------------------------------------------------------------
+2. UPLOAD, VALIDATION AND DEDUPLICATION (api.py)
+--------------------------------------------------------------------------------
+POST /api/documents accepts one or more files.
+
+For each uploaded file:
+1. Filename sanitised: basename only, unsafe characters replaced with "_",
+   truncated to 180 characters.
+2. Extension must be one of .pdf .png .jpg .jpeg .tif .tiff .bmp .webp.
+3. The upload is streamed to a temporary directory in 1 MB chunks. If it exceeds
+   MAX_UPLOAD_MB (default 100 MB) the upload is rejected with HTTP 413 and the
+   temp file is removed.
+4. security.validate_upload() checks magic bytes:
+     - PDF must start with "%PDF-"
+     - images must match PNG/JPEG/TIFF/RIFF/BM signatures
+     - WebP must be RIFF....WEBP
+   A mismatch rejects the file ("File content is not a PDF", etc.).
+5. SHA-256 of the full file is computed (streamed in 1 MB blocks).
+6. Deduplication: if a document row with the same sha256 already exists, the
+   file is NOT stored or queued again; the response lists it under
+   "duplicates" with the existing document_id and its latest job.
+   (This is how the corpus of 15 files collapses to 12 unique PDFs.)
+7. Otherwise a documents row is created with a 16-hex-char doc_id, and the file
+   is moved to data/documents/<doc_id>/original<ext>.
+8. A job row is created (status queued) and submitted to the worker pool.
+
+Other endpoints:
+  GET  /api/health            service, Ollama, OCR, retrieval, context, stats
+  GET  /api/fields            the 14 attribute definitions
+  GET  /api/documents         list documents with latest job
+  GET  /api/documents/{id}    metadata + summary + job
+  GET  /api/documents/{id}/result          full ExtractionResult JSON
+  GET  /api/documents/{id}/audits          edit audit trail
+  GET  /api/documents/{id}/pages/{n}       rendered WebP (or ?thumb=true)
+  GET  /api/documents/{id}/pages/{n}/info  page metadata
+  GET  /api/documents/{id}/docmap          section/definition/override map
+  PATCH /api/documents/{id}/fields/{fid}   human accept/edit (see section 12)
+  GET  /api/documents/{id}/export?format=json|csv
+  POST /api/documents/{id}/retry
+  DELETE /api/documents/{id}
+  GET  /api/jobs, /api/jobs/{id}, /api/jobs/{id}/events (poll),
+  GET  /api/jobs/{id}/events/stream        Server-Sent Events live progress
+  POST /api/retention/sweep                manual expiry of rendered images
+
+--------------------------------------------------------------------------------
+3. JOB ORCHESTRATION (pipeline.py)
+--------------------------------------------------------------------------------
+run_job(job_id) loads the job + document and calls _process():
+
+  Step A. Image uploads are converted to PDF first.
+          PIL opens the image, checks width*height <= MAX_IMAGE_PIXELS
+          (default 200,000,000), converts to RGB and saves as a PDF at 150 DPI
+          into data/documents/<doc_id>/original.pdf. The document's
+          original_path is updated. Non-PDF/non-image files are rejected.
+
+  Step B. ingest_pdf() produces a CanonicalDocument (section 4).
+          Progress events are written during page ingestion (every 10 pages or
+          at the last page). If KEEP_CANONICAL is true the model is written to
+          canonical.json. Document row is updated with page_count, kind,
+          sha256, size and meta; warnings are recorded as job events.
+
+  Step C. build_docmap(pages) produces sections, definitions and overrides;
+          docmap.json is written beside canonical.json.
+
+  Step D. run_rules(pages) executes the deterministic R1 readers for all 14
+          fields (section 7). Any exception in one field is caught and stored
+          under "_errors" so rules can never crash the pipeline.
+
+  Step E. Ollama health check. If reachable, model digests of LLM_MODEL and
+          VLM_MODEL are recorded in model_info. If the text model is missing,
+          LLM reading is skipped. If Ollama is unreachable the job still
+          completes with rules-only results and a warning event.
+
+  Step F. R3 text reader (read_text): all 14 fields in batches of 4 using
+          LLM_MODEL. Progress event 22 -> 52.
+          R2 vision reader (read_vision): all 14 fields in batches of 5 using
+          VLM_MODEL, each batch sees at most 2 page images. Progress 52 -> 74.
+          Both run only if Ollama and the respective model are available.
+
+  Step G. Verification/merge (merge_field) for every field: all candidates
+          (rule + r3_text + r2_vision) are realigned to page boxes and merged
+          into one FieldResult. Progress 76.
+
+  Step H. Optional judge (judge_enabled): only fields whose merged status is
+          "needs_review" AND that have at least 2 "present" candidates with a
+          value are sent to the same LLM_MODEL, at most 6 fields. The judge
+          returns one extra candidate which is merged again. Progress 80 -> 94.
+
+  Step I. ExtractionResult is saved to SQLite (results table), job marked done,
+          progress 100, summary counts emitted as a final event.
+
+On any unhandled exception the job is marked failed, the error string and a
+short traceback are stored in an event, and the document status is set failed.
+
+Job progress stages seen by the UI: ingesting, structure, rules, reading,
+vision, verifying, done.
+
+--------------------------------------------------------------------------------
+4. TEXT EXTRACTION - FROM PDF TO CANONICAL DOCUMENT (ingest.py)
+--------------------------------------------------------------------------------
+The goal of ingestion is a CanonicalDocument containing, for every page:
+  - page dimensions (points),
+  - a list of groundable Units (lines and table rows) with normalized bboxes,
+  - words with bboxes,
+  - tables (rows, cells with text + bbox),
+  - plain page text and an LLM-oriented text with <PAGE n> and table markers.
+
+4.1 Opening and limits
+  - fitz.open(pdf_path). Encrypted PDFs raise "Encrypted PDFs are not supported".
+  - page_count must be <= MAX_PAGES (default 500).
+
+4.2 Normalisation (norm)
+  Every string passes through norm():
+    - Unicode NFKC normalisation (compatibility characters unified)
+    - soft hyphen (U+00AD) removed
+    - ligatures fi/fl expanded, curly quotes -> straight quotes,
+      en/em dash -> "-", non-breaking space -> normal space
+    - runs of spaces/tabs collapsed, newlines collapsed to a space, trimmed.
+
+  Bounding boxes are stored normalized to the page: (x0/w, y0/h, x1/w, y1/h),
+  clamped to [0,1] and rounded to 5 decimals. This makes highlights independent
+  of page size and DPI.
+
+4.3 Native text layer (PyMuPDF)
+  For each page:
+  1. page.get_text("words") gives raw words with fractional coords.
+     Each surviving word becomes a Word(text, bbox, block, line).
+     native_chars = sum of word text lengths - used by the scanned-page test.
+  2. page.get_text("dict") gives blocks -> lines -> spans.
+     Spans are concatenated per line, normalised, and turned into
+     Unit(kind="line", id="p{page}l{n}", text, bbox).
+     While scanning spans, if any span has colour 0xFFFFFF (pure white text),
+     hidden_chars += len(line). If hidden_chars >= 200 the document gets the
+     warning "white/low-contrast characters; verify for forged text layer".
+     Lines overlapping a detected table bbox (centre inside, or >50% overlap)
+     are SKIPPED because the table is represented separately as row units.
+  3. Devanagari characters (U+0900-U+097F) anywhere add "hi" to the doc
+     language set.
+
+4.4 Table extraction from native PDFs (ingest._extract_tables)
+  - PyMuPDF page.find_tables() locates ruled/bordered tables.
+  - Each table gets a normalized bbox and is recorded as an exclusion region
+    so its text is not duplicated as ordinary lines.
+  - tab.extract() supplies raw text rows; tab.rows supplies cell rectangles.
+  - For every cell rectangle, the cell text is reconstructed from the page's
+    Word boxes whose centres fall inside the cell (_table_text_from_words,
+    sorted by y then x). If no words are inside, the raw extracted cell text is
+    used.
+  - Result: Table(id="p{page}t{k}", bbox, n_rows, n_cols, rows, cells).
+    Each TableCell has row, col, text, normalized bbox.
+
+4.5 OCR fallback for scanned pages (ocr.py + layout.py)
+  Trigger condition per page:
+      native_chars < 40 AND len(words) < 8
+  This means the page has essentially no usable digital text.
+
+  a) The page is rendered with PyMuPDF at PDF_RENDER_DPI (default 300 DPI,
+     zoom = dpi/72) into a PIL RGB image.
+  b) ocr.ocr_page(img):
+     - PaddleOCR is loaded lazily per (language, recognition model) and cached.
+       Detection model = OCR_DET_MODEL, recognition = OCR_REC_MODEL for English,
+       OCR_REC_MODEL_HI for Hindi, device CPU/GPU by OCR_USE_GPU.
+     - English pass first. For each result the code reads rec_texts, rec_scores
+       and the polygons (rec_polys, else dt_polys, else rec_boxes), converts
+       polygons to axis-aligned bboxes in image pixels, sorts lines top-to-bottom.
+     - Hindi retry happens when ANY of: English text contains Devanagari,
+       mean English confidence < 0.80, or English returned no lines - and only
+       if "hi" is enabled in OCR_LANGS.
+       The Hindi lines are kept if they contain Devanagari while English did
+       not, or if mean Hindi confidence is more than 0.02 higher.
+     - Returns (best_lines, langs_used, warnings).
+  c) OCR line boxes are mapped back from pixel space to normalized page space:
+     x_px / zoom -> PDF points, then divided by page width/height.
+     Each line becomes Unit(kind="line", id="p{page}u{k}").
+     Word boxes are synthesized by splitting the line box proportionally to
+     token lengths (_tokens_with_boxes) - so table cell text can still be
+     located inside OCR lines.
+  d) If OCR produced units, layout.structure_tables(img_array, page) runs
+     PP-StructureV3 with the same det/rec models, table recognition enabled.
+     The image is downscaled so the longest side is <= 1600 px for layout.
+     Each "table" block's HTML content is parsed by a small HTMLParser into
+     rows of normalized cell text. Cell boxes are estimated on a regular grid
+     over the table bbox (cell width = table width / n_cols, height = rows).
+     Tables are appended, ids "p{page}t{k}".
+  e) If OCR yields nothing the page gets a warning
+     "appears scanned and OCR produced no text".
+  f) If OCR is used: page.ocr_used=True, page.ocr_langs records ["en"] or
+     ["en","hi"], scanned_pages increments, and "hi" is added to document
+     languages when applicable.
+
+4.6 Representing tables as groundable rows
+  After text/OCR extraction, if a page has tables:
+  - Any surviving line units inside table bboxes are removed.
+  - For every table, cells are grouped by row, sorted by column, and joined
+    with " | " into a row text (e.g. "Territory | India only").
+  - Each row becomes Unit(kind="row", id="p{page}t{k}r{n}", table_id, row,
+    text, bbox = union of its cell boxes).
+  This is the crucial mechanism for table-aware grounding: the quote text
+  exists as an addressable unit and its bbox is the row (later refined to
+  individual cells).
+
+4.7 Page ordering and text forms
+  - Units are sorted by (y, x) - reading order top-to-bottom, left-to-right.
+  - page.text = unit texts joined by newlines.
+  - page.llm_text is built for the LLM:
+       <PAGE n>
+       ordinary line units in order
+       [TABLE pXtY]
+       R1: label | value
+       R2: ...
+    Table rows are grouped under their table marker at the end of the page.
+    This gives the LLM explicit page markers and row labels.
+  - full_text = every page wrapped as "<PAGE n>\n{page.text}" joined by blank
+    lines.
+
+4.8 Document-level meta
+  - kind: "scanned" if any OCR pages and no native pages; "native" if only
+    native; "mixed" if both; "unknown" otherwise.
+  - has_tables, languages (defaults to ["en"]), warnings (hidden text, OCR
+    failures, PP-Structure warnings).
+  - meta includes doc_id, filename, sha256, size_bytes, page_count.
+
+--------------------------------------------------------------------------------
+5. DOCUMENT MAP (docmap.py)
+--------------------------------------------------------------------------------
+build_docmap(pages) creates a lightweight structural outline used for retrieval
+and prompt hints.
+
+For every unit of every page:
+  - Heading detection:
+      * regex for "Article N", "Clause N", "Section N", or "N.N Title" lines
+        (title 2-70 characters starting with uppercase), OR
+      * text <= 70 chars, ALL CAPS, at least 2 words.
+    A heading updates the running section name (max 120 chars) and is recorded
+    in sections [{page, heading}].
+  - Every unit becomes a Clause(id="p{page}c{index}", page, section, text,
+    bbox, kind, heading) - the clause list is capped at 300 sections.
+  - Definition extraction: regex
+      "<Term> means|shall mean|is defined as <definition>"
+    Term 2-60 chars, definition 5-320 chars. Stored as
+      {term, definition, page, bbox}
+    (capped at 500 definitions).
+
+For override/precedence detection, each page's text is split into sentences on
+";" or "." followed by whitespace. Any sentence matching one of:
+  notwithstanding, supersedes/superseded, amended to read, in lieu of,
+  replaced by, subject to, except as otherwise provided/stated,
+  without prejudice to
+is stored as an override {page, text[:500], kind:"precedence"} (capped 300).
+
+DocMap.pages_for(field, pages, limit) scores pages for a field:
+  - each keyword found in a clause text adds 1.0; headings add 0.4
+  - if a definition's term contains a keyword, that page gets +2.0
+  - every override page gets +0.5
+  Top pages by score are returned, then the first 2 and last 2 pages are always
+  appended (front matter / signature pages often hold principal terms), plus
+  the first page that contains a table.
+
+override_notes(docmap, field) returns up to 4 precedence sentences whose text
+mentions any field keyword - passed as hints to R3 and the judge.
+
+--------------------------------------------------------------------------------
+6. RETRIEVAL - BM25 + LEXICONS + STRUCTURE (retrieve.py)
+--------------------------------------------------------------------------------
+No embeddings and no reranker are used (EMBEDDING_PROVIDER=none,
+RERANK_ENABLED=false). Retrieval is purely lexical plus structural signals.
+
+6.1 Tokenizer
+  Lowercased alphanumeric tokens plus adjacent bigrams ("pay tv" adds
+  "pay_tv"), so multi-word key phrases score better in BM25.
+
+6.2 rank_pages(pages, field, top_k)
+  - Build BM25Okapi over all pages (tokenised page.text).
+  - Query = tokenised field.label + field.description + all field.keywords.
+  - Score each page:
+      bm25_score
+      + 0.8 for EACH keyword present in page text (reason "kw:<word>")
+      + 0.4 if the page has tables (reason "tables")
+      ocr pages get reason "ocr" (no score change).
+  - Sort descending, keep top_k (TOP_K_CHUNKS, default 10).
+  - Always append fallback pages not already present: the first 2 pages, the
+    last 3 pages, and any page whose text contains annexure / schedule /
+    principal terms / deal terms / commercial terms. Reason "fallback".
+    If BM25 is unavailable every page scores 0 and the keyword/table boosts
+    plus fallback rule still select pages.
+
+6.3 excerpt_text(pages, page_numbers, char_budget)
+  - Pages are emitted in the given order using page.llm_text (fallback text).
+  - A single page body longer than 5000 chars is cut at the last newline before
+    the limit (or hard cut if that head is < 200 chars) and marked
+    "[...truncated...]".
+  - A global character budget (default 14000; R3 uses
+    min(36000, LLM_NUM_CTX * 2); judge uses 9000) stops adding pages once
+    exhausted; at least the first page is always kept.
+  - Page markers (<PAGE n>) inside the text are authoritative for quote page
+    numbers.
+
+6.4 table_pages(pages, limit) returns up to 3 (vision uses 2) page numbers
+    containing tables, used to boost vision page selection.
+
+--------------------------------------------------------------------------------
+7. R1 - DETERMINISTIC RULES READER (rules.py), NO LLM
+--------------------------------------------------------------------------------
+run_rules(pages) runs one function per attribute. Output is
+dict[field_id] -> list[Candidate]. Candidate(source="rule", value, quotes,
+confidence, status="present", note="rule:..."). Helpers:
+
+7.1 Sentence reconstruction (_sentences)
+  - Lines from page.text have zero-width characters removed.
+  - A line that is only a clause number ("2.2", "4.") is turned into a "§"
+    marker so the following clause starts cleanly.
+  - A line is joined to the previous line when the previous line does not end
+    in . ; : and is longer than 25 chars (wrapped prose is rejoined).
+  - Text is split on §, and on . or ; followed by whitespace and uppercase/"(".
+    Clause numbers are stripped. Sentences shorter than 12 chars are dropped.
+
+7.2 Generic rule builders
+  - _page_candidates: regex over sentences; captures group N as value,
+    clean_value(raw, label) trims label prefixes, checkbox glyphs, edge
+    punctuation, collapses spaces, caps at 1200 chars. Quote = whole sentence
+    (max 500 chars). Max hits per pattern.
+  - _label_pairs(page): iterates table rows built from table.cells sorted by
+    column; skips a leading row-number cell; pairs (label, value) when label
+    <= 90 chars, value <= 900 chars and they differ. Evidence quote is
+    "label | value", bbox = union(label cell, value cell), unit id references
+    the table row, method "table", score 1.0.
+  - _table_candidates: matches a per-field label regex against those label
+    cells and emits the paired value (optionally joining consecutive hits).
+  - _label_value_blocks(page, label_re): geometrically pairs a left-column
+    label with the multi-line value block to its right by vertical proximity
+    (labels at x0; right column = units whose bbox starts right of the widest
+    label; right units are grouped into blocks when the vertical gap <= half
+    the median line height; the block whose vertical centre is nearest the
+    label centre wins). This handles principal-terms tables where the value
+    line sits slightly ABOVE the label, which breaks naive reading order.
+  - _label_block: captures a labelled multi-line block right of the label
+    column, bounded below by the next line in the label column; used for the
+    fee amount and payment schedule blocks.
+  - _schedule_candidates: inspects the first 2 rows of every table as header
+    rows. When a header matches, all subsequent rows' cell in that column are
+    collected if value_ok(val) and de-duplicated; value is joined with "; "
+    (up to 6 rows); evidence per row = union(header cell bbox, value cell bbox)
+    with quote = full row text. Note "rule:schedule:<field>:<header>".
+  - _combine: de-duplicates candidates by normalised value key and keeps the
+    highest-confidence top N.
+  - Confidences are explicit per regex/rule and later adjusted in places
+    (e.g., +0.08 when a fee value contains a currency amount, +0.04 for a
+    percentage; language label evidence +/-0.08/-0.2).
+
+7.3 Per-attribute logic
+  term:
+    - _term_block: label matching License Period/Term/Term of Agreement/
+      Duration, captures the authoritative multi-line right-column block
+      (e.g. "24 months ... Maximum 12 months ... Date of publishing ...").
+      confidence 0.8, note "rule:term-block".
+    - Table label match "Term/License Term/Duration" -> value, 0.85.
+    - Schedule header "Licence Period/Term of Agreement/Term" or "Duration|
+      Period", value_ok requires a duration/date pattern and rejects
+      "x N mins"; confidence 0.62.
+    - Regexes for "term of this agreement ... N years/months/weeks" (0.82) and
+      "for a period of N years/months/weeks" (0.72).
+    - Date sentences mentioning term/period/commence/expiry: value = sentence,
+      0.55.
+
+  territory:
+    - Table label "Territory/Licensed Territory" -> 0.9.
+    - Line "Territory: <value>" on its own line (skips lines starting with
+      which/shall/is/are/means/... ) -> 0.86.
+    - Regexes "territory shall be/means/is defined as/is restricted to/...",
+      "within/in the territory of ..." -> 0.78 / 0.70.
+    - Rejects values beginning with stop words.
+
+  excluded_territory:
+    - Table label match, plus two regexes for "excluding/excluded/except/
+      carve out ... territory ... <value>" and "territories expressly excluded
+      ... <value>".
+
+  permitted_languages:
+    - Table label: Licensed/Permitted/Languages/Original language/Dubbing
+      language/Subtitling language -> 0.88 (5 hits max).
+    - Regexes for "dubbed/subtitled/broadcast/exploit ... in <Language list>"
+      and "language(s) shall be <Language list>", with a fixed list of
+      language names including Indian languages and major foreign ones.
+    - Candidates from "licensed/permitted language" labels get +0.08;
+      "original language" labels get -0.2.
+
+  license_fees_payment_tranches:
+    - _fee_block: captures the "License Fee/Royalty/Fee/Consideration/Amount/
+      Remuneration" multi-line amount block AND the "Payment Terms/Payment and
+      Delivery Terms/Payment Schedule" block on the same page, and combines
+      them as "<amount> | <payment terms>" with one union bbox (conf 0.82).
+      If one side is missing, returns the available blocks.
+    - Table label "License Fee/Fee/Consideration/Total Consideration/Amount/
+      Payment/Payment Terms/Tranches/Instalments/Remuneration" (0.86).
+    - Schedule header "Licence Fee/Fee/Consideration/Amount", value_ok
+      requires currency amount or a long digit group (0.62).
+    - Sentence scan: sentences containing "licence fee / fee payable /
+      total fee or consideration / payment terms" and a currency amount within
+      the first 220 chars -> value = sentence (0.7). Sentences containing
+      legal/audit/indemnity/damages/interest/penalty/costs/default are skipped;
+      sentences containing "|" or longer than 700 chars skipped.
+    - Tranche regex: "tranche/instalment/payment ... N%" -> sentence, 0.55.
+    - Confidence boosts for currency amounts and percentages.
+
+  dubbing_rights:
+    - Table label "Dubbing (Rights/Language)" -> 0.85.
+    - _label_value_blocks geometry pairing -> 0.86 ("rule:dubbing-block").
+    - Adjacent-line heuristic: a line equal to "Dubbing Rights?" takes the
+      neighbouring line above/below as value (chooses one containing
+      not allowed/permitted/prohibited/dub) -> 0.84.
+    - Sentence regex for "dub/dubbed/dubbing" with modal/permission/negation
+      words -> sentence value, 0.62.
+
+  subtitling_rights: same three patterns for subtitle/sub-titling labels.
+
+  exclusivity:
+    - Table label "Exclusive/Non-exclusive/Exclusivity" -> 0.9.
+    - Sentence scan for "non-exclusive"/"exclusive" co-occurring with
+      right/licence/grant/exploit/broadcast/territory; value normalised to
+      "Non-exclusive" or "Exclusive" (checks non- first) -> 0.78.
+    - Final candidate text re-normalised so "non-exclusive" never flips to
+      "Exclusive".
+
+  holdback:
+    - Table label "holdback/hold-back/black-out/moratorium" -> 0.85.
+    - Sentence regexes for hold-back clauses and for "shall not/not permitted
+      to exploit|broadcast|telecast|stream|release ... for/until/during ..."
+      -> sentence, 0.6.
+
+  excluded_rights:
+    - Table label "Excluded Rights / Rights Excluded" -> 0.86.
+    - _excluded_rights_block (confidence 0.86, note "rule:excluded-rights-block"):
+      composes the reservation umbrella clause ("rights not expressly granted
+      ... reserved/retained") with the specific carve-outs named elsewhere in
+      the contract:
+        * Licensor's retained telecast/platform rights on its own/affiliate/
+          group channels
+        * public or commercial exhibition outside aircraft
+        * standalone use of themes and background scores
+        * no further sub-licensing rights granted by sub-licensees
+      Each component keeps its own sentence as Evidence (page + quote), so the
+      merged field highlights every source clause (e.g. pages 8 and 9 of the
+      Alpha Pictures contract). Value format:
+      "<umbrella clause>, including: <item 1>; <item 2>; and <item N>".
+    - Sentence regexes for "excluded rights", "does not/shall not include|
+      grant|convey", "rights (are) (expressly) excluded|reserved" -> 0.6.
+
+  specific_restrictions:
+    - Table label "Restrictions/Prohibitions" -> 0.8.
+    - Sentence regex for shall not / must not / not permitted / prohibited /
+      no right to / restriction; rejects sentence fragments starting lowercase
+      or < 25 chars; de-duplicates by first 80 normalised chars; skips "shall
+      not be required/liable/deemed/..." boilerplate; boosts to 0.78 when the
+      prohibition concerns assign/transfer/sub-licence/dub/translate/subtitle,
+      otherwise 0.5. Max 5 candidates.
+
+  kind_of_licensed_rights:
+    - Table label "Kind of Rights / Licensed Rights / Rights Granted / Nature
+      of Rights" -> 0.9. The value is enriched:
+        * normalise to "<Base> Rights" if it does not end with "rights"
+        * append a gloss found from a definition clause ("<kind> means ...",
+          first 110 chars)
+        * append "for N movies/films/titles" if a count is found
+        * append "with sublicensing rights permitted (YES/NO)" if a
+          "Sublicensing Rights | Yes/No" table row exists
+    - Sentence regexes for rights type lists (satellite pay TV, pay TV,
+      satellite, terrestrial, cable, DTH, IPTV, OTT, digital, streaming,
+      broadcast, theatrical, home video, VOD/SVOD/AVOD, free TV, linear,
+      airborne) with grant words; definitions ("means") are skipped; 0.82.
+
+  sub_licensee_name:
+    - Table label "Sub-Licensee (Name)/Sub-Distributor" -> 0.85.
+    - Regexes "name of sub-licensee: X" and "sub-licensee shall be/is/means/
+      namely X" -> 0.68.
+    - Post-filter: value must start uppercase and must not start with
+      permitted/allowed/entitled/required/responsible/liable/solely/not/any/
+      the/a/an.
+
+  youtube_channels:
+    - Table label "YouTube/YT Channels/Channel Name" -> 0.8.
+    - Sentence scan only on sentences mentioning youtube / yt channel /
+      youtu.be:
+        * URL regex for youtube.com or youtu.be links -> 0.72
+        * "@handle" regex (skips sentences with emails) -> 0.7
+    - Max 6 combined.
+
+--------------------------------------------------------------------------------
+8. R2 VISION READER AND R3 TEXT READER (readers.py + llm.py)
+--------------------------------------------------------------------------------
+8.1 Ollama client (llm.py)
+  POST {OLLAMA_BASE_URL}/api/chat with:
+    - stream false, format = JSON schema (grammar-constrained output)
+    - keep_alive "30m"
+    - options: num_ctx (explicit, from settings), temperature, top_p 0.9,
+      seed 42, num_predict
+  Two transient retries (1.5s, 3s backoff) on timeout/transport error.
+  parse_json strips code fences, extracts the outermost {...}, and repairs
+  trailing commas. A list response is wrapped as {"fields": [...]}.
+  Response metadata (model, eval_count, prompt_eval_count, total_duration) is
+  attached under "_meta".
+
+  Two schemas:
+    EXTRACT_SCHEMA:
+      {"fields": [ {field_id, value (string|null),
+                    status: present|not_found|unclear,
+                    confidence: number,
+                    quotes: [{text, page}]} ]}
+    JUDGE_SCHEMA:
+      {field_id, value, status, confidence, quote, page, reason}
+
+8.2 Candidate normalisation (_as_candidates)
+  - status coerced into present/not_found/unclear/error.
+  - value normalised through ingest.norm().
+  - confidence clamped [0,1].
+  - quotes accepted either as list or single legacy {quote,page}; each quote
+    must have text length >= 2 and page >= 1 (page 0 is DROPPED, never pinned
+    to page 1); quote truncated to 500 chars.
+  - status "present" with empty value is downgraded to "unclear".
+
+8.3 R3 text reader (read_text)
+  Fields are processed in batches of 4.
+  For each batch:
+  1. Collect candidate pages:
+       for each field: rank_pages(pages, field, top_k=4)
+       plus docmap.pages_for(field, pages, limit=4) added with score 1.0.
+     Take the 8 highest-scoring page numbers and sort ascending.
+  2. Build excerpts with budget = min(36000, LLM_NUM_CTX * 2) characters.
+  3. Build "Document structure hints": definitions whose term matches any
+     batch keyword (formatted "- definition p.N: Term means ...") and
+     override notes per field ("- precedence p.N: ..."), up to 24 lines.
+  4. User prompt:
+       attribute list (id, label, description)
+       contract excerpts with authoritative <PAGE n> markers
+       structure hints
+       instruction to return one entry per attribute in the same order,
+       null value for not_found/unclear.
+     System prompt (SYSTEM_TEXT): use only excerpts, prefer principal terms
+     table and defined terms, verbatim quotes with page numbers, table rows as
+     "Label | Value", never return a value without a supporting quote.
+  5. Call LLM_MODEL with num_ctx=LLM_NUM_CTX, temperature=EXTRACT_TEMPERATURE
+     (0.0), num_predict=2400.
+  6. Map items to Candidates (source "r3_text"). A field missing from the
+     response becomes status "error" with note "text reader omitted this
+     attribute"; a call failure marks all batch fields "error".
+
+8.4 R2 vision reader (read_vision)
+  Fields in batches of 5; for each batch the fields are processed by choosing
+  up to 2 pages:
+  - Rank pages for each field (rank_pages top_k=3), add docmap.pages_for
+    limit=3 (with +1.0 per hit), and add +2.0 to the first 2 table pages.
+  - Pick the top max_pages (2) page numbers, sorted.
+  - Each page is rendered at PDF_RENDER_DPI, downscaled to max side 1600 px,
+    saved as JPEG quality 85, base64 encoded and attached as Ollama images.
+  - System prompt SYSTEM_VISION (read tables cell-by-cell, label+adjacent value,
+    verbatim quotes, "Label | Value" for rows, page number).
+  - User prompt lists the attached page numbers and the field specs, asks for
+    exact values, a verbatim quote on one of the pages, and the page number.
+  - Call VLM_MODEL with num_ctx=VLM_NUM_CTX, temperature=0.1, num_predict=1800.
+  - Parse into Candidates source "r2_vision" (errors -> status error).
+  - The vision reader runs only if VISION_CROSSCHECK_ENABLED is true and the
+    VLM model is available.
+
+8.5 Judge (judge_field)
+  Triggered in pipeline only for merged fields with status "needs_review" that
+  have >= 2 "present" candidates with a value (max 6 fields per document).
+  Input:
+    - field label, id, description
+    - candidate summary lines: source, value, up to 2 quotes with [pN]
+      (never the reader's reasoning or other fields)
+    - excerpts from the top 3 ranked pages (budget 9000 chars)
+    - precedence hints from docmap
+  System prompt SYSTEM_TEXT. Call the SAME LLM_MODEL with temperature 0.0,
+  num_predict 600, JUDGE_SCHEMA. The returned object is wrapped into a single
+  Candidate source="judge" and merged again as one extra opinion. It cannot
+  introduce a new value that is not supported by the located quote, because the
+  merge stage still requires alignment and support.
+
+--------------------------------------------------------------------------------
+9. EVIDENCE ALIGNMENT - QUOTE TO PAGE + BOUNDING BOX (align.py)
+--------------------------------------------------------------------------------
+Purpose: prove every claimed quote actually exists in the extracted page text
+and highlight the exact region on the page.
+
+9.1 match_norm
+  NFKC -> lowercase -> regex replacing "o" after a digit before digit/,./-/word-
+  boundary with "0" (fixes OCR 1O/0 confusions) -> "&" becomes " and " ->
+  every non [a-z0-9 Devanagari] run becomes a space -> collapse spaces.
+
+9.2 PageIndex
+  For each page, all Unit texts are match_norm'ed and concatenated with single
+  spaces, recording a Span(start, end, unit) per unit. Also maps table id ->
+  Table.
+
+9.3 locate(quote, page_hint, min_score=82)
+  1. Normalise the quote, truncate to 1200 chars. Reject if < 4 chars or no
+     alphanumeric characters.
+  2. Search order: hint page first (if valid), then all other pages.
+     For each page index:
+       a. Exact substring find of the normalised quote in the page stream:
+          score 100, offsets known. If found on the hint page, stop immediately.
+       b. Otherwise (quote len >= 6) rapidfuzz
+          fuzz.partial_ratio_alignment(quote, page_text, score_cutoff=min_score).
+          Keep the best (score, page, dest_start, dest_end). Stop early on a
+          score >= 98.
+  3. From the winning offsets, collect all Units whose spans overlap
+     [start, end]. Focus them: keep units where at least 50% of the unit's
+     tokens appear in the quote token set (removes loosely touched neighbours).
+     If none overlap, fall back to the nearest unit by character distance.
+  4. Boxes:
+       - normal line unit -> its bbox
+       - table row unit -> _refine_cells():
+           look at the row's cells; tokenise each cell and compare with query
+           tokens; select cells where coverage >= 0.5 and hits >= min(2, query
+           token count); if none selected, use the best cell if it has >= 2
+           hits; otherwise use the whole row bbox.
+         This is how a quote like "Territory | India only" returns the label
+         and value cell boxes rather than the whole table.
+  5. Union all boxes into one normalized bbox.
+  6. Return Evidence(page, bbox, quote, matched_text, method="exact" if score
+     >= 99.5 else "fuzzy", score = score/100, unit_ids).
+
+Notes:
+  - Short queries (< 6 normalised chars, e.g. "the") cannot use fuzzy matching,
+    so tiny words never "locate" via spurious similarity.
+  - The aligner never accepts a quote that is not present in the canonical
+    page stream at the required similarity threshold (GROUND_MIN_SIM, default
+    0.90, env example 0.92; fees require 0.85).
+
+--------------------------------------------------------------------------------
+10. VERIFICATION, AGREEMENT AND MERGE (verify.py)
+--------------------------------------------------------------------------------
+merge_field(field, cands, aligner, pages_by_no) is the decision engine. No
+model sets a final status; deterministic code does.
+
+10.1 Realignment (realign)
+  For each present candidate with a value:
+  - For each of its quotes, call aligner.locate(quote, hint=quote.page).
+    If a quote cannot be located it is dropped.
+  - If the value is >= 8 chars, also try to locate the VALUE itself on that
+    matched page with min_score 92; if found, that tighter Evidence is used
+    (quote field replaced by the located quote text).
+  - If a candidate had no quotes at all, try locate(value, None, min_score=90).
+  - Evidence de-duplicated by (page, bbox, quote prefix), max 8 kept.
+
+10.2 Shape validation (_shape_ok)
+  Per-field sanity filters before scoring:
+    term: must contain a duration/date shape (N years/months/weeks/days,
+          one..twelve years, perpetuity/20xx..20xx/date)
+    territory: <= 300 chars, must not look like a URL/platform/viewing clause
+    exclusivity: <= 200 chars, must contain exclusive/non-exclusive
+    excluded_rights: must express exclusion/reservation
+    dubbing/subtitling: <= 400 chars; rejects values that bleed into the other
+          right's label or unrelated clauses; must mention dub / subtitle /
+          allowed / prohibited / language / N/A etc.
+    fees: must contain a currency marker, percent, or long digit group
+    specific_restrictions: must contain prohibition/restriction language
+    holdback: must mention holdback/blackout/moratorium/N/A/duration
+    permitted_languages: must contain a known language or the word language
+    kind_of_licensed_rights: must contain a rights/medium keyword.
+
+10.3 Scoring candidates
+  For each present candidate:
+    score = confidence
+          + source bonus (rule 0.10, r3_text 0.08, r2_vision 0.06, judge 0.05,
+            human 0.20)
+          + 0.25 if source rule and note contains "-block" and grounded
+            (geometry-anchored label/value block)
+          + 0.08 if grounded (a quote with bbox has score >= threshold)
+          + 0.06 if value_supported(value, page text of quote pages)
+  Sorted descending.
+
+  Grounded threshold: 0.85 for license_fees_payment_tranches, otherwise
+  GROUND_MIN_SIM.
+  value_supported(value, haystack): normalised value is a substring of the
+  haystack, OR >= 75% of value tokens appear in the haystack (and any numeric
+  tokens in the value must also appear), OR rapidfuzz partial_ratio >= 92.
+  IMPORTANT: the haystack is the PAGE TEXT, not the candidate's own value, so
+  a fabricated value cannot support itself.
+
+10.4 Choosing the primary candidate
+  - Start from the highest score.
+  - Containment upgrade: if another candidate is grounded and shape-valid and
+    its normalised value strictly contains the primary's normalised value and
+    is at least 20 characters longer, it becomes primary (e.g. the full
+    multi-line term block instead of its first line).
+
+10.5 Agreement and conflict detection
+  - values_agree(field, a, b):
+      permitted_languages: sets of recognised language names in the
+        original-language part must be equal
+      exclusivity: both non-exclusive or both exclusive
+      fees: sets of currency digits (Rs/INR/₹ plus long grouped numbers) equal
+      term: canonicalised durations (years->months, months->m, weeks->w) equal
+      otherwise similar(a,b) >= 0.8
+    similar(): normalised equality 1.0; non-exclusive vs exclusive is always
+    0.0; substring containment gives 0.93 only if the shorter is >= 50% of the
+    longer; otherwise fuzz.token_set_ratio/100.
+  - _is_partial: another candidate whose normalised value is contained in the
+    primary's is a partial reading, not a conflict.
+  - agree = others that agree or are partial; grounded/support are inherited
+    from agreeing candidates.
+  - disagree = a non-agreeing, non-partial candidate with confidence >= 0.7
+    that is not overridden by an authoritative rule block, when it is:
+      * source r3_text or human, or
+      * source r2_vision and no judge candidate agrees with primary, or
+      * source rule with ":table:" in note and confidence >= 0.85.
+  - rule_conflict = any rule ":table:" candidate with confidence >= 0.85 that
+    disagrees with the primary.
+  - checks dict records: quote_located, value_supported, source_agreement,
+    rules_consistent, conflict, evidence_count, judge_used.
+
+10.6 Status and confidence
+  - If a "not_found" candidate has confidence >= 0.9, the best present score is
+    < 0.75, and no grounded ":schedule:" rule exists -> return status
+    not_found, value None, note explaining only weak rule candidates existed.
+  - Otherwise:
+      conf = min(0.99, primary.confidence*0.72 + 0.14*grounded + 0.09*support
+                 + 0.07*agree)
+      if disagree or rule_conflict: conf = min(conf, 0.6)
+      green (status "present") requires ALL:
+        grounded AND support AND conf >= 0.7 AND not disagree AND
+        not rule_conflict
+      else status = "needs_review", with a specific note:
+        - quote not located -> "supporting quote could not be located"
+        - quote located but not supporting -> "quote does not clearly contain
+          the value"
+        - sources disagree -> "Sources disagree ... review conflicting evidence"
+  - final_value applies field-specific cleanups (_final_value):
+      specific_restrictions: strip Docusign envelope prefix, replace " | ",
+        cut at the next known table label
+      fees: OCR fix "O"->"0" next to digits
+      permitted_languages: keep only the original-language part, drop dubbing
+        and subtitling clauses (they have their own fields)
+      exclusivity: trim to the exclusivity phrase; if <= 40 chars normalise to
+        "Exclusive"/"Non-exclusive"
+  - evidence = de-duplicated evidence from primary + agreeing candidates, then
+    fragment evidence: the final value is split on top-level "," / ";" outside
+    parentheses; each fragment >= 12 chars is located independently with
+    min_score 65 and any new boxes are appended (so composite values like
+    dubbing + subtitling get a highlight per clause).
+  - normalized_value = lowercased, whitespace-collapsed final value.
+
+10.7 No present candidates
+  - not_found candidates (and no errors) -> status not_found, confidence =
+    mean not_found confidence, note = field.not_found_note.
+  - only errors -> status error.
+  - otherwise -> status needs_review, confidence 0.3, note "No reliable value
+    found; the contract may be silent or use unusual wording."
+
+--------------------------------------------------------------------------------
+11. ALIGNMENT / HIGHLIGHTING EDGE CASES THE CODE HANDLES
+--------------------------------------------------------------------------------
+- quotes spanning a page break: locate is per page, each candidate quote is
+  tied to one page; composite values get per-fragment evidence.
+- table quotes: row units carry the row bbox; cell refinement returns only the
+  cells containing the quote tokens, giving precise label/value highlighting.
+- cells that share the whole-table bbox: row text is still matched, and the
+  row bbox is the safe fallback.
+- Hindi/Devanagari: match_norm preserves U+0900-U+097F so quotes in Hindi can
+  be normalised, indexed and fuzzy-matched.
+- curly quotes/dashes/ligatures: normalised both at ingest and match time.
+- forged/invisible text layer: white-font characters are counted and flagged;
+  the PDF is still processed but warned.
+- OCR digit/letter confusion: "o" -> "0" in numeric contexts in match_norm;
+  fee final value also corrects stray "O" in numbers.
+- fabricated quotes: rejected because the quote must reach the similarity
+  threshold against the actual page stream, and the bbox comes from the
+  matched region, not from the model.
+- short tokens: fuzzy matching is disabled for < 6 characters; < 4 chars are
+  never located.
+- non-exclusive vs exclusive confusion: explicit guards in candidate
+  normalisation, similarity and agreement functions.
+- partial answers vs conflicts: containment is treated as a partial (not a
+  conflict) and the longer grounded value is preferred.
+- composite values: clause-level evidence fragments are added automatically.
+
+--------------------------------------------------------------------------------
+12. REVIEW UI, HUMAN EDIT, EXPORT, AUDIT, RETENTION
+--------------------------------------------------------------------------------
+Frontend (React SPA served by FastAPI):
+  - Upload documents; live job progress via Server-Sent Events
+    (/api/jobs/{id}/events/stream) which streams job state + events and stops
+    when the job is done/failed.
+  - 14 attribute cards grouped core/deal/rights/restrictions with status chips.
+  - Clicking a field selects it; the PDF pane renders the evidence page image
+    via /pages/{n} and draws percentage bounding-box highlights from evidence,
+    supports zoom, previous/next page, and page chips.
+  - Field details show candidate sources (rule, r3_text, r2_vision, judge,
+    human), checks, confidence, note.
+  - Accept / edit value sends PATCH /api/documents/{id}/fields/{fid}.
+  - Export JSON or CSV from the result endpoint.
+  - Delete document (removes DB rows + document directory).
+
+Human edit handling (api.edit_field):
+  - Updates value/status/confidence; on accept confidence becomes 1.0.
+  - Tries to locate the new value on the document with Aligner min_score 88
+    and uses that as evidence if found.
+  - Appends a Candidate source="human" with confidence 1.0.
+  - Calls pipeline.remerge_after_edit(doc_id, field_id): reloads canonical.json,
+    rebuilds the Aligner, puts human candidates first, re-runs merge_field, and
+    persists the updated result + summary.
+  - Records an audit row: doc_id, field_id, old/new value, old/new status,
+    actor, note, timestamp.
+
+Storage (SQLite, WAL mode):
+  documents(id, filename, sha256, size_bytes, page_count, kind, status,
+            original_path, canonical_path, meta_json, created_at, updated_at)
+  jobs(id, doc_id, status, stage, progress, message, error, attempts, ...)
+  events(id, job_id, ts, stage, level, message, data_json)
+  results(doc_id PRIMARY KEY, json, created_at, updated_at)
+  audits(id, doc_id, field_id, old_value, new_value, old_status, new_status,
+         actor, note, ts)
+  meta(key, value)
+
+Rendering (render.py):
+  - ensure_page_webp: renders the requested page at PDF_RENDER_DPI and caches
+    data/documents/<id>/pages/page-NNNN.webp (quality WEBP_QUALITY).
+  - ensure_thumb: width THUMB_WIDTH (200), quality 75.
+  - page_data_url: JPEG max side 1600, quality 85, base64 (vision input).
+  - crop_webp: JPEG crop around a normalized bbox with 0.01 padding.
+  - Expiry: a background janitor thread every RETENTION_INTERVAL_MINUTES (15)
+    and POST /api/retention/sweep delete page/thumb WebP files older than
+    RENDER_CACHE_TTL_HOURS (24). originals, canonical.json, docmap.json,
+    results and audit rows are retained; images are re-rendered on demand.
+
+--------------------------------------------------------------------------------
+13. CONFIGURATION AND MODEL POLICY (config.py, .env.example)
+--------------------------------------------------------------------------------
+Settings are Pydantic BaseSettings loaded from environment / .env / .env.local.
+Required values: VLM_MODEL, LLM_MODEL, OCR_DET_MODEL, OCR_REC_MODEL,
+OCR_REC_MODEL_HI. Defaults live ONLY in .env.example.
+
+Current reference configuration:
+  MODEL_PROVIDER=ollama
+  OLLAMA_BASE_URL=http://127.0.0.1:11434
+  VLM_MODEL (vision reader, cross-check)   VLM_NUM_CTX=20000
+  LLM_MODEL (R3 text reader AND judge)     LLM_NUM_CTX=16384
+  OCR_DET_MODEL=PP-OCRv5_server_det
+  OCR_REC_MODEL=PP-OCRv5_server_rec
+  OCR_REC_MODEL_HI=devanagari_PP-OCRv5_mobile_rec
+  OCR_LANGS=en,hi
+  RETRIEVAL_MODE=bm25, EMBEDDING_PROVIDER=none, RERANK_ENABLED=false
+  PDF_RENDER_DPI=300, RENDER_CACHE_TTL_HOURS=24
+  GROUND_MIN_SIM, JUDGE_ENABLED, VISION_CROSSCHECK_ENABLED, TOP_K_CHUNKS,
+  EXTRACT_TEMPERATURE=0.0, WORKER_CONCURRENCY=1.
+
+Enforcement:
+  - settings_are_env_only() scans all backend/app/*.py except config.py with a
+    regex for model identifiers; any literal model ID fails the test
+    (tests/test_no_model_literals.py) and marks /api/health "degraded".
+  - Only two LLMs exist in the system: one vision model and one text model.
+  - No embeddings, no reranker, no semantic index in this pass.
+
+--------------------------------------------------------------------------------
+14. DATA MODEL SUMMARY (models.py)
+--------------------------------------------------------------------------------
+Word(text, bbox, block, line)
+Unit(id, kind[line|row|cell], text, bbox, table_id, row, col)
+TableCell(row, col, text, bbox)
+Table(id, bbox, n_rows, n_cols, rows[list[str]], cells[TableCell])
+Page(number, width, height, width_pt, height_pt, has_text, ocr_used,
+     ocr_langs, text, llm_text, units, words, tables)
+DocumentMeta(doc_id, filename, sha256, size_bytes, page_count, kind, has_tables,
+             languages, warnings)
+CanonicalDocument(meta, pages, full_text)
+
+Evidence(page, bbox, quote, matched_text, method, score, unit_ids)
+Candidate(source[rule|r3_text|r2_vision|judge|human], value, quotes, confidence,
+          status[present|not_found|unclear|error], note)
+FieldResult(field_id, label, group, value, normalized_value,
+            status[present|not_found|needs_review|error], confidence,
+            evidence, candidates, checks, note)
+ExtractionResult(doc_id, filename, page_count, pipeline_version,
+                 prompt_version, model_info, fields, summary, warnings,
+                 created_at)
+
+The 14 attributes (fields.py, fixed order):
+  core:         term, territory, excluded_territory, permitted_languages
+  deal:         license_fees_payment_tranches, exclusivity, sub_licensee_name,
+                youtube_channels
+  rights:       dubbing_rights, subtitling_rights, kind_of_licensed_rights
+  restrictions: holdback, excluded_rights, specific_restrictions
+Each FieldDef has id, label, group, description, keywords (used for BM25,
+keyword boost, docmap scoring, prompts) and a not_found_note.
+
+--------------------------------------------------------------------------------
+15. EVALUATION AND TESTS
+--------------------------------------------------------------------------------
+- Unit tests cover: aligner (exact/fuzzy/short queries/table cells), docmap
+  (headings, definitions, overrides, page scoring), table HTML parsing and
+  cell conversion, upload magic validation, rules on OCR noise, and merge/
+  verification regressions (fabricated quote rejection, value_supported uses
+  page text only, non-exclusive guard, full language/amount/duration set
+  equality, multi-line term block, fee tranche block, geometry-paired label
+  values, wrapped clause rejoining, fragment evidence for every clause,
+  judge quote/page preservation, no page-0 pinning).
+- Evaluation dataset: all 12 unique contracts, 14 fields each (168 field
+  instances). Metric definitions in PLAN.md / eval/report.md: value accuracy
+  (type-aware), false-green rate, silent-error rate, evidence IoU >= 0.5,
+  located rate, status accuracy. Current eval/report.md reports accuracy 1.0,
+  false-green 0.0, silent-error 0.0, located rate 0.6726, IoU>=0.5 1.0
+  (sub_licensee_name IoU 0.0).
+
+--------------------------------------------------------------------------------
+16. END-TO-END FLOW IN ONE PARAGRAPH
+--------------------------------------------------------------------------------
+A PDF is uploaded, magic-checked, hashed and deduplicated, then a background
+job runs. PyMuPDF pulls the digital text layer word-by-word and line-by-line
+with normalized coordinates, detects tables (excluding their lines from the
+normal stream and representing each row as "cell | cell | cell" with a row
+bbox), and flags invisible white text. Pages lacking digital text are rendered
+at 300 DPI, run through PaddleOCR (English first, Hindi/Devanagari retry on
+low confidence or Devanagari output) and PP-StructureV3 table recognition, and
+their OCR lines become the page's units. All pages are saved as a canonical
+JSON document plus an LLM-friendly text with <PAGE n> and [TABLE] row markers.
+A document map extracts headings, "X means Y" definitions and precedence
+clauses. BM25 (with keyword and table boosts plus first/last/schedule fallback
+pages) selects the most relevant pages per attribute. Three independent
+readers then propose candidates: deterministic regex/table/geometry rules (R1),
+a text LLM reading excerpts in batches of 4 fields (R3), and a vision LLM
+looking at up to 2 rendered page images per batch of 5 fields (R2). Every
+candidate quote is aligned to the actual page text using exact substring or
+RapidFuzz partial alignment, and mapped to line boxes or refined table-cell
+boxes. The merge engine rejects wrong-shaped values, requires grounded quotes
+that actually contain the value, compares candidates with type-aware agreement
+(sets for languages, amounts, durations; fuzzy token similarity for prose),
+detects conflicts, prefers longer grounded readings, scores confidence from
+grounding/support/agreement, and labels the field present (green) only when
+everything passes, otherwise needs_review. Ambiguous fields with two or more
+positive candidates may be adjudicated by the same text model under a narrow
+judge schema, and the result is merged again. The final 14 field results,
+quotes and bounding boxes are stored as JSON in SQLite; the React UI shows the
+14 cards and highlights the exact page regions, lets the reviewer accept or
+edit values (re-grounding and re-merging with an audit trail), and exports
+JSON or CSV. Rendered page images expire after 24 hours while originals,
+canonical data, results and audits are kept.
+
+================================================================================
+END
+================================================================================

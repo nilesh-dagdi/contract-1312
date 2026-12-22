@@ -1,0 +1,229 @@
+{
+  "doc_id": "ded01b3ee5584a56",
+  "filename": "Adwise Media _ ZI IPR _160 Hindi dubbed movies_fully executed copy_September 26.pdf",
+  "sha256": "ff2b9fd0cd304d0b904bd86b5862f13980db99f38fb8cb230e0ec26e6e18ce6d",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "present",
+      "value": "3 (three) years",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.51105,
+            0.75226,
+            0.89478,
+            0.80046
+          ],
+          "quote": "License Period | 3 (three) years"
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "Worldwide subject to availability region wise",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.51105,
+            0.84867,
+            0.89478,
+            0.89687
+          ],
+          "quote": "Licensed Territory | Worldwide subject to availability region wise (which shall be intimated prior to execution of this Agreement)."
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "English subject to availability",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.51105,
+            0.65585,
+            0.89478,
+            0.70406
+          ],
+          "quote": "Subtitling Rights | English subject to availability"
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "needs_review",
+      "value": "INR 12,00,00,000/- (Indian Rupees Twelve Crores only) plus applicable taxes and charges.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.51017,
+            0.45452,
+            0.8939,
+            0.51923
+          ],
+          "quote": "License Fee | INR 12,00,00,00O/- (Indian Rupees Twelve Crores only) plus applicable taxes and charges."
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.51017,
+            0.45452,
+            0.8939,
+            0.51923
+          ],
+          "quote": "a) INR6,00,00,000/-(INRSixCrores)to be paid before15th December,2026; b) INR3,00,00,000/-(INR ThreeCrores)to be paidbefore15th February,2027and c) INR3,00,00,000/- (INRThreeCrores)to be paid before10th March,2027"
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "present",
+      "value": "Not permitted",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.51105,
+            0.60765,
+            0.89478,
+            0.65585
+          ],
+          "quote": "Dubbing Rights | Not permitted"
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "present",
+      "value": "English subject to availability",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.51105,
+            0.65585,
+            0.89478,
+            0.70406
+          ],
+          "quote": "Subtitling Rights | English subject to availability"
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Non-exclusive",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.51017,
+            0.19567,
+            0.8939,
+            0.26038
+          ],
+          "quote": "Exclusivity | Non-Exclusive"
+        }
+      ]
+    },
+    "holdback": {
+      "status": "needs_review",
+      "value": "90 days after the Licensor and/or its affiliates first telecasts the Licensed movie on their satellite channels.",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.51017,
+            0.64865,
+            0.8939,
+            0.71337
+          ],
+          "quote": "Holdback | The Parties agree that for any Licensed Movie not yet exploitedvia Satellite Rightsbythe licensor and/or its affiliates,theStart Dateof such Licensedfilms willbegin 9O days after theLicensor andorits affiliatesfirst telecasts the Licensed movie on their satellite channels."
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.51017,
+            0.64865,
+            0.8939,
+            0.71337
+          ],
+          "quote": "The Parties agree that for any Licensed Movie not yet exploitedvia Satellite Rightsbythe licensor and/or its affiliates,theStart Dateof such Licensedfilms willbegin 9O days after theLicensor andorits affiliatesfirst telecasts the Licensed movie on their satellite channels."
+        }
+      ]
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "present",
+      "value": "Dubbing Rights Not permitted Subtitling Rights English subject to availability Sublicensing Rights Not permitted",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.12732,
+            0.60765,
+            0.89478,
+            0.75226
+          ],
+          "quote": "R12: Dubbing Rights | Not permitted"
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.12732,
+            0.60765,
+            0.89478,
+            0.75226
+          ],
+          "quote": "R13: Subtitling Rights | English subject to availability"
+        }
+      ]
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "Non-exclusive FVOD, AVOD rights for 5 YouTube Channels & 5 Facebook Pages only (full length Licensed Movie(s)) and Clip Rights (subject to availability) for the Licensed Movie(s)",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.51105,
+            0.51124,
+            0.89478,
+            0.55945
+          ],
+          "quote": "Licensed Rights | Non-exclusive FVOD,AVOD rights for 5(five) YouTube Channels &5(five) Facebook Pages only (full length Licensed Movie(s))and Clip Rights (subject to availability) for the Licensed Movie(s)"
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.51105,
+            0.51124,
+            0.89478,
+            0.55945
+          ],
+          "quote": "R9: Licensed Rights | Non-exclusive FVOD,AVOD rights for 5(five) YouTube Channels &5(five) Facebook Pages only (full length Licensed Movie(s))and Clip Rights (subject to availability) for the Licensed Movi"
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    }
+  }
+}

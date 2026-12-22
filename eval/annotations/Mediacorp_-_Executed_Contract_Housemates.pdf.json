@@ -1,0 +1,228 @@
+{
+  "doc_id": "03b2b532767c437b",
+  "filename": "Mediacorp - Executed Contract_Housemates.pdf",
+  "sha256": "b04352eec440d66659299e0ed3f4d420b4922724ff7e28ee0d0a36a8e1e17893",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "needs_review",
+      "value": "02 Nov 2026 - 01 Nov 2029; 02 Feb 2027- 01 Feb 2030; 02 Dec 2026 - 01 Dec 2029",
+      "evidence": [
+        {
+          "page": 10,
+          "bbox": [
+            0.5052,
+            0.16121,
+            0.64686,
+            0.21402
+          ],
+          "quote": "1. | Middle Class | 180 mins | $10,000.00 | FTA: 3 years 4 runs meWatch: Simulcast, 60 Days Catch up and 6 Months AVOD | 02 Nov 2026 - 01 Nov 2029 | 20 Jan 2027 - 19 Jul 2027"
+        },
+        {
+          "page": 10,
+          "bbox": [
+            0.5052,
+            0.21402,
+            0.64686,
+            0.26674
+          ],
+          "quote": "2. | Ka Pae Ranasingam (2020) | 180 mins | $5,000.00 | FTA: 3 years 4 runs meWatch :Simulcast, 60 Days Catch up and 6 Months AVOD | 02 Feb 2027- 01 Feb 2030 | 02 Apr 2027 - 01 Oct 2027"
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "Singapore",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.20608,
+            0.21299,
+            0.78671,
+            0.225
+          ],
+          "quote": "6. TERRITORY : Singapore"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "Tamil.",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.21159,
+            0.79087,
+            0.53662,
+            0.80287
+          ],
+          "quote": "AUTHORIZED LANGUAGE(S) : Tamil."
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "needs_review",
+      "value": "$10,000.00; $5,000.00; $6,000.00; $12,000.00; $43,000.00",
+      "evidence": [
+        {
+          "page": 10,
+          "bbox": [
+            0.5052,
+            0.16121,
+            0.64686,
+            0.21402
+          ],
+          "quote": "1. | Middle Class | 180 mins | $10,000.00 | FTA: 3 years 4 runs meWatch: Simulcast, 60 Days Catch up and 6 Months AVOD | 02 Nov 2026 - 01 Nov 2029 | 20 Jan 2027 - 19 Jul 2027"
+        },
+        {
+          "page": 10,
+          "bbox": [
+            0.5052,
+            0.21402,
+            0.64686,
+            0.26674
+          ],
+          "quote": "2. | Ka Pae Ranasingam (2020) | 180 mins | $5,000.00 | FTA: 3 years 4 runs meWatch :Simulcast, 60 Days Catch up and 6 Months AVOD | 02 Feb 2027- 01 Feb 2030 | 02 Apr 2027 - 01 Oct 2027"
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "needs_review",
+      "value": "Licensee shall, where necessary, dub or subtitle the Licensed Programme(s) or any episode thereof",
+      "evidence": [
+        {
+          "page": 18,
+          "bbox": [
+            0.20684,
+            0.33041,
+            0.85262,
+            0.34242
+          ],
+          "quote": "Licensee shall, where necessary, dub or subtitle the Licensed Programme(s) or any episode thereof"
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "present",
+      "value": "Licensee shall have the right, at its discretion, to subtitle the Licensed Programme(s) in English and/or Tamil at Licensee's sole cost.",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.4951,
+            0.81542,
+            0.86078,
+            0.85197
+          ],
+          "quote": "Licensee shall have the right, at its discretion, to subtitle the Licensed Programme(s) in English and/or Tamil at Licensee's sole cost."
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.4951,
+            0.81542,
+            0.86078,
+            0.82742
+          ],
+          "quote": "Licensee shall have the right, at its discretion, to subtitle the"
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Non-exclusive",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.49505,
+            0.66784,
+            0.62675,
+            0.67985
+          ],
+          "quote": "EXCLUSIVE/NON-EXCLUSIVE RIGHTS"
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.21159,
+            0.66784,
+            0.4063,
+            0.67985
+          ],
+          "quote": "Non-Exclusive Rights"
+        }
+      ]
+    },
+    "holdback": {
+      "status": "present",
+      "value": "Licensor agrees, warrants and undertakes to Licensee that for the duration of the Holdback Period, it shall not whether on its own, or through any other party, sell, assign, license or in any way exploit any rights in the Licensed Programme(s) and/or Licensed Channel(s) (i) in Malaysia, Indonesia or any other country (\"Foreign Territories\") which the Licensed Programme(s) and/or Licensed Channel(s) are receivable in the Territory; (ii) by Cable Televisions in the Territory; (iii) Electronic Network Transmission Rights in the Territory; (iv) IPTV in the Territory; and (v) any other means of transmission in the Territory. Licensor further warrants and undertakes not to permit any broadcast station or any party to Exhibit any Licensed Programme(s) and/or Licensed Channel(s) for the duration of the Holdback Period. Any breach of this Clause by Licensor shall entitle Licensee (without prejudice to its rights at law or in equity), at its option, to:",
+      "evidence": [
+        {
+          "page": 20,
+          "bbox": [
+            0.20684,
+            0.10905,
+            0.85265,
+            0.15788
+          ],
+          "quote": "HOLDBACK"
+        },
+        {
+          "page": 20,
+          "bbox": [
+            0.20684,
+            0.10905,
+            0.85248,
+            0.12106
+          ],
+          "quote": "Licensor agrees, warrants and undertakes to Licensee that for the duration of the Holdback Period, it shall"
+        }
+      ]
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "Free Television Rights (including Simulcast of terrestrial television on cable, IPTV and meWATCH, SingTel and StarHub OTT platforms. - geoblocked)",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.55039,
+            0.53269,
+            0.85899,
+            0.58151
+          ],
+          "quote": "Free Television Rights (including Simulcast of terrestrial television on cable, IPTV and meWATCH, SingTel and StarHub OTT platforms. - geoblocked)"
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    }
+  }
+}

@@ -1,0 +1,218 @@
+{
+  "doc_id": "7abfe7a4c01842b2",
+  "filename": "Executed Contract_Parimala _ Co_Karuppu.pdf",
+  "sha256": "9932726e3fbae679eae0d8e3e86a03ff677b3b84a3d73de53b7c808ab4a360a7",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "needs_review",
+      "value": "04 November 2026 - 03 November 2029",
+      "evidence": [
+        {
+          "page": 10,
+          "bbox": [
+            0.67451,
+            0.18341,
+            0.77637,
+            0.2278
+          ],
+          "quote": "1. | Karuppu | 1 x 150 mins | $17,000.00 | FTA: 3 years 4 runs meWatch: Simulcast, 3 Days Catch up | 04 November 2026 - 03 November 2029 | Nil"
+        }
+      ]
+    },
+    "territory": {
+      "status": "present",
+      "value": "Singapore",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.20608,
+            0.21299,
+            0.80973,
+            0.225
+          ],
+          "quote": "Singapore"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "Tamil.",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.21159,
+            0.81542,
+            0.54038,
+            0.82742
+          ],
+          "quote": "\"Authorized Language(s)\": Tamil."
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "needs_review",
+      "value": "$17,000.00; $25,000.00; $32,000.00; $74,000.00",
+      "evidence": [
+        {
+          "page": 10,
+          "bbox": [
+            0.54373,
+            0.18341,
+            0.67451,
+            0.2278
+          ],
+          "quote": "1. | Karuppu | 1 x 150 mins | $17,000.00 | FTA: 3 years 4 runs meWatch: Simulcast, 3 Days Catch up | 04 November 2026 - 03 November 2029 | Nil"
+        },
+        {
+          "page": 10,
+          "bbox": [
+            0.54373,
+            0.2278,
+            0.67451,
+            0.28295
+          ],
+          "quote": "2. | Parimala and Co | 1 x 146 mins | $25,000.00 | FTA: 3 years 4 runs meWatch :Simulcast, 7 Days Catch up and 6 Months AVOD | 04 November 2026 - 03 November 2029 | 15 January 2027 - 14 July 2027"
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "needs_review",
+      "value": "Licensee shall, where necessary, dub or subtitle the Licensed Programme(s) or any episode thereof",
+      "evidence": [
+        {
+          "page": 18,
+          "bbox": [
+            0.20684,
+            0.33041,
+            0.85262,
+            0.34242
+          ],
+          "quote": "Licensee shall, where necessary, dub or subtitle the Licensed Programme(s) or any episode thereof"
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "present",
+      "value": "Licensee shall have the right, at its discretion, to subtitle the Licensed Programme(s) in English and/or Tamil at its discretion.",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.4951,
+            0.83996,
+            0.86078,
+            0.85197
+          ],
+          "quote": "Licensee shall have the right, at its discretion, to subtitle the"
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.4951,
+            0.83996,
+            0.86078,
+            0.86424
+          ],
+          "quote": "Licensee shall have the right, at its discretion, to subtitle the Licensed Programme(s) in English and/or Tamil at its discretion."
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Non-exclusive",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.49505,
+            0.69254,
+            0.62675,
+            0.70454
+          ],
+          "quote": "Non-Exclusive Rights"
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.21159,
+            0.69254,
+            0.41007,
+            0.70454
+          ],
+          "quote": "Non-Exclusive Rights"
+        }
+      ]
+    },
+    "holdback": {
+      "status": "present",
+      "value": "Licensor agrees, warrants and undertakes to Licensee that for the duration of the Holdback Period, it shall not whether on its own, or through any other party, sell, assign, license or in any way exploit any rights in the Licensed Programme(s) and/or Licensed Channel(s) (i) in Malaysia, Indonesia or any other country (\"Foreign Territories\") which the Licensed Programme(s) and/or Licensed Channel(s) are receivable in the Territory; (ii) by Cable Televisions in the Territory; (iii) Electronic Network Transmission Rights in the Territory; (iv) IPTV in the Territory; and (v) any other means of transmission in the Territory. Licensor further warrants and undertakes not to permit any broadcast station or any party to Exhibit any Licensed Programme(s) and/or Licensed Channel(s) for the duration of the Holdback Period. Any breach of this Clause by Licensor shall entitle Licensee (without prejudice to its rights at law or in equity), at its option, to:",
+      "evidence": [
+        {
+          "page": 20,
+          "bbox": [
+            0.20684,
+            0.10905,
+            0.85265,
+            0.15788
+          ],
+          "quote": "Licensor agrees, warrants and undertakes to Licensee that for the duration of the Holdback Period, it shall not whether on its own, or through any other party, sell, assign, license or in any way exploit any rights in the Licensed Programme(s) and/or Licensed Channel(s) (i) in Malaysia, Indonesia or any other country (\"Foreign Territories\") which the Licensed Programme(s) and/or Licensed Channel(s) are receivable in the Territory; (ii) by Cable Televisions in the Territory; (iii) Electronic Netw"
+        },
+        {
+          "page": 20,
+          "bbox": [
+            0.20684,
+            0.10905,
+            0.85248,
+            0.12106
+          ],
+          "quote": "Licensor agrees, warrants and undertakes to Licensee that for the duration of the Holdback Period, it shall"
+        }
+      ]
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "Free Television Rights (including Simulcast of terrestrial television on cable, IPTV and mewatch, SingTel and StarHub OTT platforms. - geoblocked)",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.55039,
+            0.53269,
+            0.86066,
+            0.56924
+          ],
+          "quote": "Free Television Rights (including Simulcast of terrestrial television on cable, IPTV and mewatch, SingTel and StarHub OTT platforms. - geoblocked)"
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    }
+  }
+}

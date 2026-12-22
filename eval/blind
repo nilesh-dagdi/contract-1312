@@ -1,0 +1,20 @@
+{
+  "policy": "blind drafts hidden until frozen",
+  "documents": [
+    {
+      "doc_id": "03b2b532767c437b",
+      "sha256": "b04352eec440d66659299e0ed3f4d420b4922724ff7e28ee0d0a36a8e1e17893",
+      "filename": "Mediacorp - Executed Contract_Housemates.pdf"
+    },
+    {
+      "doc_id": "1d8646472ffc438d",
+      "sha256": "7b9fb97d2a411c29a98d01b1b676d4969eb2bc8f5d4f4c6093105b539c50c901",
+      "filename": "RDC MEDIA KOO KOO tv _ 73 movies_ partially signed copy by client _August 26.pdf"
+    },
+    {
+      "doc_id": "684136eabb124940",
+      "sha256": "f877e8c1267899774018fc657339567eb2976a2b5e14057262024112deb5676a",
+      "filename": "Lionsgate x ZIPR License Agreement 13 10 2026_ fully executed_ 15 movies_October26.pdf"
+    }
+  ]
+}

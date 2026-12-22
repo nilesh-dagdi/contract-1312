@@ -1,0 +1,228 @@
+{
+  "doc_id": "3429d25267b241ea",
+  "filename": "Syndication Agreement_Kable One x_ZI-IPR 17.08.2026 _fully executed.pdf",
+  "sha256": "8887dff6a7000ea757234df97a2c81fac20de5d85f37ec06511ad0836809594f",
+  "labels": "silver",
+  "reviewed": false,
+  "fields": {
+    "term": {
+      "status": "present",
+      "value": "The term of this Agreement shall commence on the Effective Date and shall continue in accordance with the terms of this Agreement. The License Period for each Licensed Program shall be 3 (three) years, commencing from the Start date as detailed under Annexure B.",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.3712,
+            0.69668,
+            0.90458,
+            0.75742
+          ],
+          "quote": "The term of this Agreement shall commence on the Effective Date and shall continue in accordance with the terms of this Agreement. The License Period for each Licensed Program shall be 3 (three) years, commencing from the Start date as detailed under Annexure B."
+        }
+      ]
+    },
+    "territory": {
+      "status": "needs_review",
+      "value": "Worldwide including India",
+      "evidence": [
+        {
+          "page": 15,
+          "bbox": [
+            0.70484,
+            0.23844,
+            0.89553,
+            0.31529
+          ],
+          "quote": "Licensed Territory | As detailed in Annexure B."
+        },
+        {
+          "page": 15,
+          "bbox": [
+            0.70484,
+            0.23844,
+            0.89553,
+            0.31529
+          ],
+          "quote": "Worldwide including India"
+        }
+      ]
+    },
+    "excluded_territory": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "permitted_languages": {
+      "status": "present",
+      "value": "English only",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.3712,
+            0.62514,
+            0.90458,
+            0.66091
+          ],
+          "quote": "Subtitling Rights | English only"
+        }
+      ]
+    },
+    "license_fees_payment_tranches": {
+      "status": "present",
+      "value": "INR 13,55,000/- (Indian Rupees Thirteen Lakhs and Fifty-Five Thousand only) plus applicable taxes",
+      "evidence": [
+        {
+          "page": 2,
+          "bbox": [
+            0.3712,
+            0.11646,
+            0.90463,
+            0.17987
+          ],
+          "quote": "In lieu of the rights licensed by the Licensor to the Licensee, the Licensee shall pay the Licensor a total of INR 13,55,000/- (Indian Rupees Thirteen Lakhs and Fifty-Five Thousand only) plus applicable taxes"
+        },
+        {
+          "page": 2,
+          "bbox": [
+            0.3712,
+            0.11646,
+            0.90463,
+            0.17987
+          ],
+          "quote": "A. The License Fee shall be paid in the following manner: i. For the first six months from the Start Date, the Licensee shall pay to the Licensor an amount of INR 2,00,000/- (Indian Rupees Two Lakhs only) plus applicable taxes per month aggregating to a total amount of INR 12,00,000 (Indian Rupees Twelve Lakh only) plus applicable taxes. ii. Remaining License Fee i.e., INR 1,55,000/- (Indian Rupees One Lakh Fifty-Five Thousand only) plus applicable taxes shall be paid by the Licensee to the Lice"
+        }
+      ]
+    },
+    "dubbing_rights": {
+      "status": "present",
+      "value": "Not Permitted",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.3712,
+            0.58908,
+            0.90458,
+            0.62514
+          ],
+          "quote": "Dubbing Rights | Not Permitted"
+        }
+      ]
+    },
+    "subtitling_rights": {
+      "status": "present",
+      "value": "English only",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.3712,
+            0.62514,
+            0.90458,
+            0.66091
+          ],
+          "quote": "Subtitling Rights | English only"
+        }
+      ]
+    },
+    "exclusivity": {
+      "status": "present",
+      "value": "Non-exclusive, SVOD only Worldwide License",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.3712,
+            0.40664,
+            0.90458,
+            0.58908
+          ],
+          "quote": "Licensed Rights Exclusivity/ Non- exclusivity and Territory | On Demand Rights | Non-exclusive, Worldwide License | SVOD only"
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.3712,
+            0.40664,
+            0.90458,
+            0.58908
+          ],
+          "quote": "The License Period for each Licensed Program shall be 3 (three) years, commencing from the Start date as detailed under Annexure B."
+        }
+      ]
+    },
+    "holdback": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "excluded_rights": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "specific_restrictions": {
+      "status": "present",
+      "value": "The Licensee shall not have any right to dub or sub-title the Licensed Movie(s)/Program(s) in any language except as provided and agreed in the Commercial Terms. Save and except as provided in the foregoing, the Licensee shall not edit, alter or modify the Licensed Movie(s)/Program(s) without the prior written approval of the Licensor.",
+      "evidence": [
+        {
+          "page": 5,
+          "bbox": [
+            0.20435,
+            0.29631,
+            0.88379,
+            0.32582
+          ],
+          "quote": "The Licensee shall not have any right to dub or sub-title the Licensed Movie(s)/Program(s) in any language except as provided and agreed in the Commercial Terms."
+        },
+        {
+          "page": 5,
+          "bbox": [
+            0.20435,
+            0.29631,
+            0.88379,
+            0.31082
+          ],
+          "quote": "The Licensee shall not have any right to dub or sub-title the Licensed Movie(s)/Program(s)"
+        }
+      ]
+    },
+    "kind_of_licensed_rights": {
+      "status": "present",
+      "value": "On Demand Rights | Non-exclusive, Worldwide License | SVOD only",
+      "evidence": [
+        {
+          "page": 1,
+          "bbox": [
+            0.55215,
+            0.55801,
+            0.72365,
+            0.58908
+          ],
+          "quote": "On Demand Rights | Non-exclusive, Worldwide License | SVOD only"
+        },
+        {
+          "page": 1,
+          "bbox": [
+            0.3712,
+            0.40664,
+            0.90458,
+            0.58908
+          ],
+          "quote": "Licensed Rights | a. The Licensor hereby grants to the Licensee during the Licensed Period and within the Licensed Territory, the following rights on limited, non-exclusive, non-sublicensable and non-transferable basis: For Licensed Platform (defined below): Licensed Rights Exclusivity/ Non- Remarks exclusivity and Territory On Demand Rights Non-exclusive, SVOD only Worldwide License"
+        }
+      ]
+    },
+    "sub_licensee_name": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    },
+    "youtube_channels": {
+      "status": "not_found",
+      "value": null,
+      "evidence": []
+    }
+  }
+}
