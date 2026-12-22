@@ -24,6 +24,9 @@ class Unit(BaseModel):
     table_id: str | None = None
     row: int | None = None
     col: int | None = None
+    confidence: float | None = None
+    ocr_low_conf: bool = False
+    block: int | None = None
 
 
 class TableCell(BaseModel):
@@ -56,6 +59,8 @@ class Page(BaseModel):
     units: list[Unit] = Field(default_factory=list)
     words: list[Word] = Field(default_factory=list)
     tables: list[Table] = Field(default_factory=list)
+    low_conf_units: list[str] = Field(default_factory=list)
+    reading_order_source: str = ""
 
 
 class DocumentMeta(BaseModel):
@@ -84,15 +89,24 @@ class Evidence(BaseModel):
     method: str = "exact"
     score: float = 0.0
     unit_ids: list[str] = Field(default_factory=list)
+    clause_id: str = ""
 
 
 class Candidate(BaseModel):
-    source: Literal["rule", "r3_text", "r2_vision", "judge", "human"]
+    source: Literal[
+        "rule", "r3_text", "r2_vision", "judge", "human",
+        "pass_f", "pass_t", "reconcile", "full_vision", "vision_verify",
+    ]
     value: str
     quotes: list[Evidence] = Field(default_factory=list)
     confidence: float = 0.0
     status: Literal["present", "not_found", "unclear", "error"] = "present"
     note: str = ""
+    role: Literal["value", "override", "unclear", "not_found"] = "value"
+    clause_ids: list[str] = Field(default_factory=list)
+    window_id: str = ""
+    notes: str = ""
+    model: str = ""
 
 
 class FieldResult(BaseModel):

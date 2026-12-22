@@ -9,9 +9,10 @@ from .config import get_settings
 from .docmap import DocMap, override_notes
 from .fields import FieldDef
 from .ingest import norm
-from .llm import EXTRACT_SCHEMA, JUDGE_SCHEMA, OllamaClient
+from .llm import EXTRACT_SCHEMA, JUDGE_SCHEMA, VISION_VERIFY_SCHEMA, OllamaClient
 from .models import Candidate, Evidence, Page
-from .render import page_data_url
+from .prompts import FULL_VISION_SYSTEM, VISION_VERIFY_SYSTEM
+from .render import crop_b64, page_data_url
 from .retrieve import excerpt_text, rank_pages, table_pages
 
 SYSTEM_TEXT = """You are a meticulous media-rights contract analyst. You extract only what the contract says.
@@ -263,3 +264,178 @@ def judge_field(client: OllamaClient, field: FieldDef, candidates: list[Candidat
         return None
     cand.source = "judge"
     return cand
+
+
+# --- v3 vision roles ---------------------------------------------------------
+
+def _vlm_available(client: OllamaClient, cfg) -> bool:
+    try:
+        return client.has_model(cfg.vlm_model)
+    except Exception:
+        return False
+
+
+def ocr_repair(client: OllamaClient, doc_dir: Path, pdf_path: Path, pages: list[Page],
+               cfg=None, max_units: int = 60) -> tuple[list[str], dict[tuple[int, str], str]]:
+    """Transcribe low-confidence OCR regions from crops; return (warnings, {(page,unit_id): new_text}).
+
+    The caller applies the replacements *before* any reading pass so the readers see repaired text."""
+    cfg = cfg or get_settings()
+    replacements: dict[tuple[int, str], str] = {}
+    warnings: list[str] = []
+    if not _vlm_available(client, cfg):
+        return ["vision model unavailable; skipped OCR repair"], replacements
+    budget = max_units
+    for page in pages:
+        low_ids = list(page.low_conf_units)
+        if not low_ids:
+            low_ids = [u.id for u in page.units if getattr(u, "ocr_low_conf", False)]
+        by_id = {u.id: u for u in page.units}
+        for uid in low_ids:
+            if budget <= 0:
+                warnings.append(f"OCR repair budget ({max_units}) exhausted; {len(low_ids)} regions not repaired")
+                break
+            unit = by_id.get(uid)
+            if unit is None or not unit.bbox:
+                continue
+            budget -= 1
+            try:
+                img = crop_b64(pdf_path, page.number, unit.bbox)
+            except Exception as exc:
+                warnings.append(f"OCR repair crop failed p{page.number} {uid}: {exc}")
+                continue
+            messages = [
+                {"role": "system", "content": VISION_VERIFY_SYSTEM},
+                {"role": "user", "content": "Transcribe the text in this contract crop exactly. Output JSON only."},
+            ]
+            try:
+                obj = client.chat_json(
+                    cfg.vlm_model, messages, VISION_VERIFY_SCHEMA,
+                    num_ctx=cfg.vlm_num_ctx, temperature=0.0, num_predict=400, images=[img],
+                )
+            except Exception as exc:
+                warnings.append(f"OCR repair VLM call failed p{page.number} {uid}: {exc}")
+                continue
+            text = norm(str(obj.get("transcription") or ""))
+            if len(text) >= 2 and text.lower() != (unit.text or "").lower():
+                replacements[(page.number, uid)] = text
+    return warnings, replacements
+
+
+def apply_ocr_replacements(pages: list[Page], replacements: dict[tuple[int, str], str]) -> int:
+    """Write repaired text back into units and rebuild page.text/llm_text."""
+    if not replacements:
+        return 0
+    by_page: dict[int, dict[str, str]] = {}
+    for (pno, uid), text in replacements.items():
+        by_page.setdefault(pno, {})[uid] = text
+    n = 0
+    for page in pages:
+        repl = by_page.get(page.number)
+        if not repl:
+            continue
+        for unit in page.units:
+            new = repl.get(unit.id)
+            if new is None:
+                continue
+            unit.text = new
+            unit.ocr_low_conf = False
+            n += 1
+        if page.low_conf_units:
+            page.low_conf_units = [x for x in page.low_conf_units if x not in repl]
+        page.text = "\n".join(u.text for u in page.units if u.text) or page.text
+        page.llm_text = f"<PAGE {page.number}>\n{page.text}"
+        page.reading_order_source = (page.reading_order_source + "+ocr_repair").lstrip("+")
+    return n
+
+
+def vision_verify(client: OllamaClient, doc_dir: Path, pdf_path: Path, field: FieldDef,
+                  cand: Candidate, pages: list[Page], cfg=None) -> Candidate | None:
+    """Crop the located evidence and ask the VLM whether the crop states the value."""
+    cfg = cfg or get_settings()
+    if not cfg.vision_verify_enabled or not cand.quotes:
+        return None
+    located = next((e for e in cand.quotes if e.bbox), None)
+    if located is None:
+        return None
+    if not _vlm_available(client, cfg):
+        return None
+    try:
+        img = crop_b64(pdf_path, located.page, located.bbox)
+    except Exception:
+        return None
+    messages = [
+        {"role": "system", "content": VISION_VERIFY_SYSTEM},
+        {"role": "user", "content": f"The value to verify is: {cand.value!r}\n"
+         "Transcribe the visible text and state whether the crop supports this value. Output JSON only."},
+    ]
+    try:
+        obj = client.chat_json(
+            cfg.vlm_model, messages, VISION_VERIFY_SCHEMA,
+            num_ctx=cfg.vlm_num_ctx, temperature=0.0, num_predict=500, images=[img],
+        )
+    except Exception:
+        return None
+    supports = obj.get("supports")
+    transcription = norm(str(obj.get("transcription") or ""))
+    reason = str(obj.get("reason") or "")[:200]
+    role = "value"
+    if supports is False:
+        status, value = "unclear", ""
+    elif supports is True:
+        status, value = "present", cand.value
+    else:
+        status, value = "unclear", cand.value
+    out = Candidate(
+        source="vision_verify", value=value, confidence=cand.confidence,
+        status=status, role=role,  # type: ignore[arg-type]
+        note=f"vision_verify supports={supports}"[:200],
+        quotes=[Evidence(page=located.page, quote=(transcription or located.quote)[:500],
+                         bbox=located.bbox, clause_id=located.clause_id)],
+    )
+    out.notes = reason
+    return out
+
+
+def read_full_vision(client: OllamaClient, doc_dir: Path, pdf_path: Path, pages: list[Page],
+                     fields: list[FieldDef], cfg=None, pages_per_call: int = 2) -> dict[str, Candidate]:
+    """Independent full-resolution vision read for poor scans (section 8.3)."""
+    cfg = cfg or get_settings()
+    out: dict[str, Candidate] = {}
+    if not cfg.full_vision_pass:
+        return out
+    if not _vlm_available(client, cfg):
+        return out
+    chosen = sorted(p.number for p in pages)
+    for i in range(0, len(chosen), pages_per_call):
+        group = chosen[i : i + pages_per_call]
+        images: list[str] = []
+        for n in group:
+            try:
+                images.append(crop_b64(pdf_path, n, (0.0, 0.0, 1.0, 1.0)))
+            except Exception:
+                continue
+        if not images:
+            continue
+        user = (
+            f"The attached images are pages {group} at full resolution, in order.\n"
+            f"Extract these attributes:\n{_field_spec(fields)}\n\n"
+            "Read tables cell-by-cell. Return a verbatim quote visible on one of these pages and its page number. "
+            "If an attribute is not on these pages use status not_found and value null."
+        )
+        messages = [{"role": "system", "content": FULL_VISION_SYSTEM}, {"role": "user", "content": user}]
+        try:
+            obj = client.chat_json(
+                cfg.vlm_model, messages, EXTRACT_SCHEMA,
+                num_ctx=cfg.vlm_num_ctx, temperature=0.1, images=images, num_predict=1800,
+            )
+        except Exception:
+            continue
+        parsed = _as_candidates(_parse_items(obj), group, "full_vision")
+        for f in fields:
+            c = parsed.get(f.id)
+            if c and c.status == "present" and c.value:
+                prev = out.get(f.id)
+                if prev is None or prev.status != "present":
+                    out[f.id] = c
+    return out

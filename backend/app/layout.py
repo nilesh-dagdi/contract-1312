@@ -189,20 +189,52 @@ def _fit_for_structure(arr: np.ndarray, max_side: int = 1600) -> np.ndarray:
     return np.asarray(img)
 
 
-def structure_tables(image: Any, page_no: int) -> tuple[list[Table], list[str]]:
+def _blocks_from_result(obj: dict) -> list[tuple[BBox, int]]:
+    width = float(obj.get("width") or 0)
+    height = float(obj.get("height") or 0)
+    out: list[tuple[BBox, int]] = []
+    for order, block in enumerate(obj.get("parsing_res_list") or []):
+        if not isinstance(block, dict):
+            continue
+        bb = _bbox(block.get("block_bbox") or [], width, height)
+        if bb[2] <= bb[0] or bb[3] <= bb[1]:
+            continue
+        out.append((bb, order))
+    return out
+
+
+def _predict(image: Any) -> tuple[dict, np.ndarray] | None:
+    if not structure_available():
+        return None
+    arr = np.asarray(image)
+    if arr.ndim != 3:
+        return None
+    arr = _fit_for_structure(arr)
+    engine = _get_engine()
+    results = engine.predict(arr)
+    for res in results or []:
+        obj = _json_result(res)
+        if obj:
+            return obj, arr
+    return None
+
+
+def structure_blocks_and_tables(image: Any, page_no: int) -> tuple[list[Table], list[tuple[BBox, int]], list[str]]:
     cfg = get_settings()
     if cfg.layout_engine.lower() not in ("pp-structure", "ppstructure", "paddle"):
-        return [], []
+        return [], [], []
     try:
-        arr = np.asarray(image)
-        if arr.ndim != 3:
-            return [], []
-        arr = _fit_for_structure(arr)
-        engine = _get_engine()
-        results = engine.predict(arr)
-        tables: list[Table] = []
-        for res in results or []:
-            tables.extend(_tables_from_result(_json_result(res), page_no))
-        return tables, []
+        pred = _predict(image)
+        if pred is None:
+            return [], [], []
+        obj, _ = pred
+        tables = _tables_from_result(obj, page_no)
+        blocks = _blocks_from_result(obj)
+        return tables, blocks, []
     except Exception as exc:
-        return [], [f"PP-Structure table pass unavailable: {exc}"]
+        return [], [], [f"PP-Structure layout pass unavailable: {exc}"]
+
+
+def structure_tables(image: Any, page_no: int) -> tuple[list[Table], list[str]]:
+    tables, _blocks, warnings = structure_blocks_and_tables(image, page_no)
+    return tables, warnings

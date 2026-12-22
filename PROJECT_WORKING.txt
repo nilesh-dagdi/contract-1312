@@ -934,8 +934,10 @@ OCR_REC_MODEL_HI. Defaults live ONLY in .env.example.
 Current reference configuration:
   MODEL_PROVIDER=ollama
   OLLAMA_BASE_URL=http://127.0.0.1:11434
-  VLM_MODEL (vision reader, cross-check)   VLM_NUM_CTX=20000
-  LLM_MODEL (R3 text reader AND judge)     LLM_NUM_CTX=16384
+  VLM_MODEL (vision reader, cross-check, OCR repair, verify)   VLM_NUM_CTX=20000
+  LLM_MODEL (Pass F / Pass T / reconcile / judge)             LLM_MODEL=gpt-oss:20b
+  LLM_NUM_CTX=40960, LLM_NUM_PREDICT=6000, LLM_MODEL_HI=qwen2.5:14b,
+  LLM_FALLBACK_MODEL=qwen2.5:14b (Phase 2; see section 17)
   OCR_DET_MODEL=PP-OCRv5_server_det
   OCR_REC_MODEL=PP-OCRv5_server_rec
   OCR_REC_MODEL_HI=devanagari_PP-OCRv5_mobile_rec
@@ -1035,6 +1037,104 @@ quotes and bounding boxes are stored as JSON in SQLite; the React UI shows the
 edit values (re-grounding and re-merging with an audit trail), and exports
 JSON or CSV. Rendered page images expire after 24 hours while originals,
 canonical data, results and audits are kept.
+
+--------------------------------------------------------------------------------
+17. PHASE 2 - v3 HYBRID READING (behind V3_HYBRID_ENABLED, default on)
+--------------------------------------------------------------------------------
+The v3 plan (docs/PLAN_SIDDHARTH_FIXES.md sections 8-21, source
+contract_plan_v3_hybrid.md) replaces the single page-level text read with a
+coverage-first, multi-pass, agreement-gated flow. Every piece is env-flagged;
+setting V3_HYBRID_ENABLED=false restores the exact Phase 1 path above.
+
+New modules:
+  app/fullpass.py   Pass F (full coverage). estimate_tokens (~4 chars/token);
+                    build_blocks (clause tree -> atomic blocks, tables never
+                    split unless >1.5x budget then split-by-rows + repeat
+                    header); build_windows (single window S1 if doc <=
+                    SINGLE_PASS_MAX_TOKENS else A windows at WINDOW_TOKENS with
+                    WINDOW_OVERLAP_BLOCKS carry + optional shifted B windows at
+                    half-window); header_for_window (parties/date, outline,
+                    override sentences, schedule index, and FULL definitions for
+                    terms appearing in the window - never truncated);
+                    build_pass_f_calls / run_pass_f make ONE call per window
+                    covering ALL five field groups (never keyword-filtered),
+                    routed via model_for(doc_languages) (Hindi -> LLM_MODEL_HI)
+                    with think/num_predict/seed/keep_alive/fallback; candidates
+                    carry source="pass_f", window_id, clause_ids, role.
+  app/targeted.py   Pass T (clause-level retrieval, second reader). rank_scores
+                    BM25(label+desc+keywords+synonyms) + 0.5*lexicon + 0.4
+                    structure(table/schedule/definition); rank_clauses; expand
+                    (neighbours, overriding/overridden, definitions_used_in,
+                    crossref_targets); targeted_selection / build_targeted_excerpt
+                    capped at TARGETED_MAX_TOKENS dropping only lowest-scored
+                    expansions (top-ranked clauses never dropped); run_pass_t is
+                    ONE call per group in REVERSED attribute order vs Pass F;
+                    run_followups implements section 13 cross-reference follow
+                    (resolve refs in current candidates, short call on the
+                    missing target block, max 2 hops, chain logged).
+  app/typed.py      Typed value normalisation so agreement is exact: language
+                    set (aliases, wildcard on "all languages"), ISO territory
+                    set with exclude carve-out, amounts as {currency,number}
+                    (Decimal, Indian + international grouping, ignores bare
+                    percentages), durations in months (numeric + words,
+                    years->months, weeks->days, perpetuity), exclusivity,
+                    dubbing/subtitling permission. typed_equal returns
+                    True/False where the type applies, None to fall back to
+                    free-text similarity.
+  app/verify.py     Extended: typed values_agree; agreement_matrix (per-layer
+                    green/red/amber/not_stated over rules/pass_f/pass_t/reconcile/
+                    r3_text/vision/judge/human); keyword_audit (deterministic
+                    whole-doc keyword search used only on all-not_found);
+                    needs_reconcile + reconcile_field (QUOTE-ONLY adversarial
+                    call, never the whole document, fabricated quote ids are
+                    dropped so it can never invent evidence, ties -> unclear);
+                    out_of_window_quotes / quote_in_window (a quote that matched
+                    only outside its producing window is capped at amber);
+                    merge_field now takes window_text_by_id + reconcile_client
+                    and applies the deterministic status matrix. Models NEVER set
+                    status; a field with v3 sources needs >=2 independent
+                    agreeing layers for green; single-read, reconcile-resolved or
+                    out_of_window -> needs_review (amber); all-not_found ->
+                    keyword audit decides not_stated vs amber.
+
+Vision roles (app/readers.py, render.py, VISION_VERIFY_ENABLED):
+  ocr_repair + apply_ocr_replacements  low-confidence OCR units are cropped and
+      re-transcribed by the VLM BEFORE any reading pass; page text/docmap rebuilt.
+  vision_verify                         after alignment, the located evidence
+      crop is re-read by the VLM; a contradiction downgrades present -> amber.
+  read_full_vision                      optional (FULL_VISION_PASS) independent
+      full-resolution read, pages in groups of two; source="full_vision".
+  render.crop_b64                        crop an evidence region straight to
+      base64 for the VLM.
+
+Pipeline order when V3_HYBRID_ENABLED (pipeline.py):
+  ingest -> build_docmap -> R1 rules -> (VLM OCR repair, rebuild docmap) ->
+  build_windows -> Pass F (all windows x all groups) -> Pass T (all groups) ->
+  [optional full vision] -> crossref follow-up -> per-field merge_field with
+  agreement matrix + reconcile on conflict + out_of_window caps -> keyword audit
+  on all-not_found -> vision crop verify -> optional judge -> save. passlog.json
+  (windows, tokens, models, empty-answer retries, crossref chains, ocr_repair)
+  is written beside canonical.json for the failure taxonomy in evaluation.
+
+Data model additions (models.py): Candidate.source now also pass_f|pass_t|
+reconcile|full_vision|vision_verify; Candidate carries role, clause_ids,
+window_id, notes, model. Page carries low_conf_units, reading_order_source.
+DocMap carries crossrefs, documents, truncated and the clause/definition/
+override lookup helpers used by Pass T and crossref follow.
+
+Env flags added (config.py / .env.example): V3_HYBRID_ENABLED,
+SINGLE_PASS_MAX_TOKENS, WINDOW_TOKENS, WINDOW_OVERLAP_BLOCKS, SECOND_WINDOW_PASS,
+TARGETED_PASS_ENABLED, TARGETED_TOP_CLAUSES, TARGETED_MAX_TOKENS,
+FOCUS_HINTS_ENABLED, RECONCILE_ENABLED, KEYWORD_AUDIT_ENABLED, VISION_VERIFY_ENABLED,
+FULL_VISION_PASS, LAYOUT_NATIVE_TABLES, LLM_MODEL_HI, LLM_NUM_PREDICT,
+LLM_THINK_LEVEL, LLM_SEED, LLM_KEEP_ALIVE. Text model gpt-oss:20b, fallback and
+Hindi model qwen2.5:14b, vision model unchanged; PIPELINE_VERSION=2.0.0,
+PROMPT_VERSION=v2.
+
+Phase 2 tests: test_phase2_ingest.py, test_phase2_docmap.py,
+test_phase2_fullpass.py, test_phase2_verify.py, test_phase2_vision.py (91 total
+passing). gpt-oss pull + remote deploy + model A/B + evaluation report are the
+remaining Phase 2 acceptance items.
 
 ================================================================================
 END

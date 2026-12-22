@@ -1,0 +1,106 @@
+version: 2
+
+# Per-field configuration for the v3 hybrid extraction flow.
+# keywords/synonyms power Pass T retrieval and the keyword audit; typed_schema
+# documents how agreement compares values. Keep field ids in sync with
+# backend/app/fields.py (all 14 fields).
+fields:
+  term:
+    keywords: [term, period, commencement, start date, end date, expiry, duration, years, months, annexure, schedule]
+    synonyms: [term of the agreement, licence period, license term, term of this agreement, duration of rights]
+    not_found_note: "Term not stated. Check the principal terms table and annexures."
+    typed_schema:
+      type: duration_and_dates
+      units: [years, months, weeks]
+      fields: [duration, start_date, end_date, runs]
+  territory:
+    keywords: [territory, territories, india, worldwide, world, region, country, countries, indian]
+    synonyms: [licensed territory, territory of licence, exploitation territory, geographic scope]
+    not_found_note: "Territory not stated. Check the principal terms table."
+    typed_schema:
+      type: territory_set
+      format: iso_region_set
+  excluded_territory:
+    keywords: [excluded territory, excluding, exclude, not include, carve out, except, outside]
+    synonyms: [territories expressly excluded, excluded countries, carved out territory]
+    not_found_note: "No excluded territory found. Confirm the grant is not silent on exclusions."
+    typed_schema:
+      type: territory_set
+      format: iso_region_set
+  permitted_languages:
+    keywords: [language, languages, licensed language, original language, hindi, tamil, telugu, english, dubbed, subtitle]
+    synonyms: [licensed language, permitted language, language of the content, language of exploitation]
+    not_found_note: "No permitted language found. Check the language and dubbing clauses."
+    typed_schema:
+      type: language_set
+      format: normalized_language_ids
+  license_fees_payment_tranches:
+    keywords: [license fee, licence fee, fee, consideration, payment, tranche, instalment, installment, invoice, gst, tax, rs, inr, amount]
+    synonyms: [payment terms, licence fee, aggregate consideration, delivery tranches, payment schedule]
+    not_found_note: "Fee or payment schedule not found. Check the commercial terms and annexures."
+    typed_schema:
+      type: amount_and_schedule
+      amounts: numeric_currency
+      schedule: [percent, days, tranche_order]
+  dubbing_rights:
+    keywords: [dubbing, dub, dubbed, re-version, versioning, voice, lip sync]
+    synonyms: [language of dubbing, dubbing rights, dubbed versions]
+    not_found_note: "Dubbing rights not addressed. Treat as unclear, not as denied."
+    typed_schema:
+      type: permission_with_languages
+      values: [permitted, not_permitted, conditional]
+  subtitling_rights:
+    keywords: [subtitle, sub-title, subtitling, sub-titling, captions, closed caption]
+    synonyms: [sub-titling rights, subtitling language, subtitle rights]
+    not_found_note: "Subtitling rights not addressed. Treat as unclear."
+    typed_schema:
+      type: permission_with_languages
+      values: [permitted, not_permitted, conditional]
+  exclusivity:
+    keywords: [exclusive, exclusivity, non-exclusive, nonexclusive, sole, non exclusive]
+    synonyms: [non-exclusive rights, exclusive grant, exclusivity]
+    not_found_note: "Exclusivity not stated. Do not assume exclusive."
+    typed_schema:
+      type: enum
+      values: [exclusive, non-exclusive]
+  holdback:
+    keywords: [holdback, hold-back, hold back, blackout, black-out, moratorium, window, embargo]
+    synonyms: [time band protection, daypart holdback, competing channel protection, blackout window]
+    not_found_note: "No holdback clause found. Confirm whether the contract is silent."
+    typed_schema:
+      type: window_set
+      fields: [time_bands, days, duration, territory, language, runs]
+  excluded_rights:
+    keywords: [excluded rights, excluded, not granted, not included, reserved, carve, excluding, no right]
+    synonyms: [rights not expressly granted, reserved rights, retained rights, carve-outs]
+    not_found_note: "No express excluded rights found. Confirm the grant language."
+    typed_schema:
+      type: text_set
+      format: normalized_sentences
+  specific_restrictions:
+    keywords: [restriction, restrictions, shall not, prohibited, not permitted, condition, obligation, must not, no right to]
+    synonyms: [prohibitions, specific obligations, conditions and restrictions, negative covenants]
+    not_found_note: "No specific restrictions found. Review the obligations clauses."
+    typed_schema:
+      type: item_set
+      separator: "; "
+  kind_of_licensed_rights:
+    keywords: [satellite, pay tv, pay-tv, broadcast, ott, digital, streaming, theatrical, home video, rights, non-exclusive, rights granted, grant]
+    synonyms: [kind of rights, nature of rights, licensed rights, rights granted]
+    not_found_note: "Kind of rights not identified. Check the grant clause."
+    typed_schema:
+      type: rights_bundle
+      fields: [exclusivity, medium, count, title, episodes, minutes]
+  sub_licensee_name:
+    keywords: [sub-licensee, sublicensee, sub licensee, sub-distributor, subdistributor, assignee, affiliate, group company]
+    synonyms: [permitted sub-licensee, sub-licensee entity, sub-distributor name]
+    not_found_note: "No sub-licensee named. Confirm whether sub-licensing is permitted."
+    typed_schema:
+      type: entity_set
+  youtube_channels:
+    keywords: [youtube, yt, channel, youtube.com, youtu.be, "@", url, link, handle]
+    synonyms: [youtube channel, channel url, channel handle, youtube link]
+    not_found_note: "Not a YouTube deal, or channel details are absent."
+    typed_schema:
+      type: url_set
+      format: normalized_urls

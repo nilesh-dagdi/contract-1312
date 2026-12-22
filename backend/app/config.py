@@ -61,8 +61,15 @@ class Settings(BaseSettings):
     vlm_num_ctx: int = 20000
     vlm_timeout_s: int = 300
     llm_model: str
-    llm_num_ctx: int = 16384
+    llm_num_ctx: int = 40960
     llm_fallback_model: str = ""
+    llm_model_hi: str = ""
+    llm_num_predict: int = 6000
+    llm_think_level: str = "medium"
+    llm_temperature: float = 0.0
+    llm_seed: int = 42
+    llm_keep_alive: str = "30m"
+    llm_fallback_enabled: bool = True
 
     # OCR
     ocr_engine: str = "paddle"
@@ -90,12 +97,71 @@ class Settings(BaseSettings):
     vision_crosscheck_enabled: bool = True
     confidence_auto_accept: float = 0.95
 
-    pipeline_version: str = "1.0.0"
-    prompt_version: str = "v1"
+    # v3 hybrid (Phase 2) - all behind env flags
+    v3_hybrid_enabled: bool = True
+    single_pass_max_tokens: int = 24000
+    window_tokens: int = 8000
+    window_overlap_blocks: int = 2
+    second_window_pass: bool = True
+    targeted_pass_enabled: bool = True
+    targeted_top_clauses: int = 6
+    targeted_max_tokens: int = 6000
+    focus_hints_enabled: bool = False
+    reconcile_enabled: bool = True
+    keyword_audit_enabled: bool = True
+    vision_verify_enabled: bool = True
+    full_vision_pass: bool = False
+    layout_native_tables: bool = True
+
+    pipeline_version: str = "2.0.0"
+    prompt_version: str = "v2"
 
     @property
     def ocr_lang_list(self) -> list[str]:
         return [s.strip() for s in self.ocr_langs.split(",") if s.strip()]
+
+    @field_validator("llm_num_ctx", "llm_num_predict", "vlm_num_ctx", mode="after")
+    @classmethod
+    def _positive_context(cls, v: int) -> int:
+        if v < 256:
+            raise ValueError("context/output token limits must be >= 256")
+        return v
+
+    @field_validator("window_tokens", "single_pass_max_tokens", "targeted_max_tokens", mode="after")
+    @classmethod
+    def _positive_budget(cls, v: int) -> int:
+        if v < 512:
+            raise ValueError("token budgets must be >= 512")
+        return v
+
+    def model_for(self, doc_languages) -> str:
+        langs = {str(x).lower() for x in (doc_languages or [])}
+        if "hi" in langs and self.llm_model_hi:
+            return self.llm_model_hi
+        return self.llm_model
+
+    def think_for_group(self, group: str) -> str:
+        g = (group or "").lower()
+        if g in ("core", "deal"):
+            return self.llm_think_level if self.llm_think_level else "medium"
+        if g == "rights":
+            return "low" if self.llm_think_level == "low" else "medium"
+        if g == "restrictions":
+            return "medium" if self.llm_think_level in ("medium", "high") else "low"
+        return "low"
+
+    def think_for_field(self, field_id: str, group: str) -> str:
+        if field_id in ("term", "territory", "excluded_territory", "license_fees_payment_tranches"):
+            return "high" if self.llm_think_level in ("medium", "high") else "medium"
+        return self.think_for_group(group)
+
+    def think_levels(self) -> dict[str, str]:
+        return {
+            "core": self.think_for_group("core"),
+            "deal": self.think_for_group("deal"),
+            "rights": self.think_for_group("rights"),
+            "restrictions": self.think_for_group("restrictions"),
+        }
 
     @property
     def docs_dir(self) -> Path:

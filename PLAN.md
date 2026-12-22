@@ -83,9 +83,9 @@
 - A unit test greps `backend/app` for forbidden literal model IDs and fails if found.
 - `.env.example` is the only place defaults appear.
 
-**Deliberately not used:** `bge-m3`, `bge-reranker-v2-m3`, `qwen3:8b` (as judge), `llama3.1:8b`, `gemma2:9b`, `nemotron-*`, `gpt-oss`, `qwen3.6-27b-64k`.
+**Deliberately not used:** `bge-m3`, `bge-reranker-v2-m3`, `qwen3:8b` (as judge), `llama3.1:8b`, `gemma2:9b`, `nemotron-*`, `qwen3.6-27b-64k`. (Still-excluded dense/rerank adapters; embeddings stay off in Phase 2.)
 
-**Why `qwen2.5:14b` is the single text model:** it is already pulled, fits comfortably in the GPU budget at Q4_K_M, and is stronger at long legal prose extraction than the 8B alternatives. Using one model for R3 and verification removes a model load and a failure mode; switching models later is a one-line env change.
+**Phase 2 model policy (updated):** the single text model is now `LLM_MODEL=gpt-oss:20b` for Pass F, Pass T, reconcile and judge, with `LLM_FALLBACK_MODEL=qwen2.5:14b` as the retry target and A/B baseline, and `LLM_MODEL_HI=qwen2.5:14b` for Hindi/Devanagari documents until a gpt-oss Hindi evaluation clears it. There is still exactly one text LLM and one vision LLM (`VLM_MODEL=qwen2.5vl:7b`); all identifiers are env-only and never hardcoded in `backend/app` (enforced by `test_no_model_literals.py`). This replaces the earlier Qwen-only choice; reverting is a one-line env change.
 
 ---
 
@@ -99,7 +99,11 @@
 | Retrieval | BM25 + field lexicons + structure | none | — |
 | R1 rules reader | deterministic code | none | — |
 | R2 vision reader | vision LLM | `VLM_MODEL` | `VLM_NUM_CTX` |
-| R3 text reader | text LLM | `LLM_MODEL` | `LLM_NUM_CTX` |
+| R3 text reader (legacy control) | text LLM | `LLM_MODEL` | `LLM_NUM_CTX` |
+| Pass F full-coverage read (v3) | text LLM | `LLM_MODEL` / `LLM_MODEL_HI` | `LLM_NUM_CTX` |
+| Pass T targeted read (v3) | text LLM | `LLM_MODEL` / `LLM_MODEL_HI` | `LLM_NUM_CTX` |
+| Reconcile (v3, quotes-only) | text LLM | `LLM_MODEL` | `LLM_NUM_CTX` |
+| Vision verify / OCR repair (v3) | vision LLM | `VLM_MODEL` | `VLM_NUM_CTX` |
 | Evidence aligner | deterministic | none | — |
 | Verification gate | deterministic + text judge | `LLM_MODEL` | `LLM_NUM_CTX` |
 | Vision cross-check | vision LLM | `VLM_MODEL` | `VLM_NUM_CTX` |

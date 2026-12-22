@@ -72,6 +72,72 @@ def load_results(db_path: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _read_values(cands: list[dict], source: str) -> list[str]:
+    return [str(c.get("value") or "").strip() for c in cands
+            if c.get("source") == source and c.get("status") == "present" and c.get("value")]
+
+
+def hybrid_metrics(results: dict[str, dict[str, Any]],
+                   gold: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Phase 2 (v3) metrics that need the pass_f / pass_t candidate streams.
+
+    These are 0/na on legacy rule-only results; they populate once the v3
+    pipeline has been run against the corpus."""
+    ft_pairs = 0
+    ft_disagree = 0
+    disagree_caught = 0
+    correlated_error = 0
+    out_of_window = 0
+    reconciled = 0
+    reconcile_correct = 0
+    reads_seen: set[str] = set()
+    for doc_id, result in results.items():
+        annotation = gold.get(doc_id)
+        if not annotation:
+            continue
+        targets = annotation.get("fields") or {}
+        for current in result.get("fields", []):
+            field_id = current.get("field_id")
+            target = targets.get(field_id) or {}
+            cands = current.get("candidates") or []
+            checks = current.get("checks") or {}
+            reads_seen.update({c.get("source", "") for c in cands if c.get("source")})
+            if checks.get("out_of_window"):
+                out_of_window += 1
+            if any(c.get("source") == "reconcile" for c in cands):
+                reconciled += 1
+                if target.get("value") and norm(current.get("value")) == norm(target.get("value")):
+                    reconcile_correct += 1
+            fv = _read_values(cands, "pass_f")
+            tv = _read_values(cands, "pass_t")
+            if not fv or not tv:
+                continue
+            ft_pairs += 1
+            fmatch = {norm(x) for x in fv}
+            tmatch = {norm(x) for x in tv}
+            if not (fmatch & tmatch):
+                ft_disagree += 1
+                gt = norm(target.get("value")) if target.get("value") else ""
+                if gt and ((gt in fmatch) ^ (gt in tmatch)):
+                    disagree_caught += 1
+            else:
+                gt = norm(target.get("value")) if target.get("value") else ""
+                shared = fmatch & tmatch
+                if gt and shared and gt not in shared:
+                    correlated_error += 1
+    n_pairs = max(1, ft_pairs)
+    return {
+        "v3_reads_present": sorted(r for r in reads_seen if r),
+        "ft_pairs": ft_pairs,
+        "ft_disagreement_rate": round(ft_disagree / n_pairs, 4),
+        "ft_disagreement_caught_error": disagree_caught,
+        "correlated_error_rate": round(correlated_error / n_pairs, 4),
+        "out_of_window_flags": out_of_window,
+        "reconciled_fields": reconciled,
+        "reconcile_correct_rate": round(reconcile_correct / max(1, reconciled), 4),
+    }
+
+
 def evaluate(gold: dict[str, dict[str, Any]], results: dict[str, dict[str, Any]],
              blind: set[str] | None = None) -> dict[str, Any]:
     per_field: dict[str, dict[str, Any]] = {}
@@ -190,6 +256,20 @@ def markdown(report: dict[str, Any]) -> str:
             f"| {field_id} | {row['n']} | {row['accuracy']} | {row['false_green_rate']} | "
             f"{row['silent_rate']} | {row['evidence_iou_0_5']} |"
         )
+    v3 = report.get("v3") or {}
+    lines += [
+        "",
+        "## v3 hybrid metrics",
+        "",
+        f"- reads present in results: {', '.join(v3.get('v3_reads_present', [])) or 'none (legacy rule-only run)'}",
+        f"- F/T pairs: {v3.get('ft_pairs', 0)}",
+        f"- F/T disagreement rate: {v3.get('ft_disagreement_rate', 0)}",
+        f"- disagreements that exposed a real error: {v3.get('ft_disagreement_caught_error', 0)}",
+        f"- correlated-error rate (F and T both wrong): {v3.get('correlated_error_rate', 0)}",
+        f"- out-of-window quote flags: {v3.get('out_of_window_flags', 0)}",
+        f"- reconciled fields: {v3.get('reconciled_fields', 0)} "
+        f"(correct rate {v3.get('reconcile_correct_rate', 0)})",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -204,6 +284,7 @@ def main() -> None:
     results = load_results(Path(args.db).expanduser())
     blind = load_blind(Path(args.blind).expanduser())
     report = evaluate(gold, results, blind)
+    report["v3"] = hybrid_metrics(results, gold)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.with_suffix(".json").write_text(json.dumps(report, indent=2), encoding="utf-8")

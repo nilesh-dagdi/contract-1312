@@ -172,12 +172,34 @@ function FieldCard({ field, selected, onSelect, onSave, busy }) {
   );
 }
 
+function CheckBadges({ checks }) {
+  if (!checks) return null;
+  const chips = [];
+  const reads = checks.independent_reads;
+  if (reads !== undefined && reads !== null) chips.push([`reads ${reads}`, reads < 2 ? "warn" : ""]);
+  if (checks.out_of_window) chips.push(["quote out of window", "bad"]);
+  if (checks.conflict) chips.push(["conflict", "bad"]);
+  if (checks.rules_consistent === false) chips.push(["rules disagree", "warn"]);
+  if (checks.keyword_audit && checks.keyword_audit.found) chips.push([`keyword audit p.${(checks.keyword_audit.pages || []).join(",")}`, "warn"]);
+  if (checks.vision_verify) chips.push([`vision: ${checks.vision_verify}`, checks.vision_verify === "contradiction" ? "bad" : ""]);
+  if (checks.judge_used) chips.push(["judge", ""]);
+  if (!chips.length) return null;
+  return (
+    <div className="check-badges">
+      {chips.map(([label, cls], i) => (
+        <span key={i} className={cls}>{label}</span>
+      ))}
+    </div>
+  );
+}
+
 function FieldDetails({ field }) {
   const cands = (field.candidates || []).filter((c) => c.value || c.status !== "present");
   if (!cands.length && !(field.evidence || []).length) return null;
   return (
     <details className="details" onClick={(e) => e.stopPropagation()}>
       <summary>Sources ({cands.length})</summary>
+      <CheckBadges checks={field.checks} />
       {(field.evidence || []).slice(0, 2).map((e, i) => (
         <blockquote key={`ev${i}`}>
           <span className="src">p.{e.page}</span> {e.quote}
@@ -186,6 +208,7 @@ function FieldDetails({ field }) {
       {cands.map((c, i) => (
         <div key={i} className="cand">
           <span className={`src src-${c.source}`}>{c.source}</span>
+          {c.role && c.role !== "value" && <span className="role-badge">{c.role}</span>}
           <span className="cand-value">{c.value || <em>{c.status}</em>}</span>
           <span className="conf">{pct(c.confidence)}</span>
           {c.note && <div className="cand-note">{c.note}</div>}

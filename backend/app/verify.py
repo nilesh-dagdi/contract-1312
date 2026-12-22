@@ -6,9 +6,12 @@ from typing import Any
 from rapidfuzz import fuzz
 
 from .align import Aligner, match_norm
-from .config import get_settings
+from .config import Settings, get_settings
 from .fields import FieldDef
-from .models import Candidate, Evidence, FieldResult
+from .llm import RECONCILE_SCHEMA, OllamaClient
+from .models import Candidate, Evidence, FieldResult, Page
+from .prompts import RECONCILE_SYSTEM, reconcile_user
+from .typed import typed_equal
 
 
 def _value_norm(v: str) -> str:
@@ -186,9 +189,292 @@ def _amounts(v: str) -> set[str]:
     return {re.sub(r"[^0-9]", "", m) for m in raw if len(re.sub(r"[^0-9]", "", m)) >= 4}
 
 
+_LAYER_ORDER = ("rules", "pass_f", "pass_t", "reconcile", "r3_text", "vision", "judge", "human")
+
+
+def _layer_of(c: Candidate) -> str:
+    if c.source == "rule":
+        return "rules"
+    if c.source in ("pass_f", "pass_t", "reconcile", "r3_text", "judge", "human"):
+        return c.source
+    return "vision"
+
+
+def agreement_matrix(field: FieldDef, primary: Candidate | None, cands: list[Candidate]) -> dict[str, str]:
+    matrix = {layer: "not_stated" for layer in _LAYER_ORDER}
+    if primary is None or not primary.value:
+        return matrix
+    by_layer: dict[str, list[Candidate]] = {}
+    for c in cands:
+        if c.status == "present" and c.value:
+            by_layer.setdefault(_layer_of(c), []).append(c)
+    pv = _value_norm(primary.value)
+    for layer, rows in by_layer.items():
+        agree = 0
+        conflict = 0
+        for c in rows:
+            cv = _value_norm(c.value)
+            if values_agree(field, primary.value, c.value) or (cv and cv != pv and cv in pv):
+                agree += 1
+            else:
+                conflict += 1
+        matrix[layer] = "green" if agree and not conflict else ("red" if conflict and not agree else "amber")
+    return matrix
+
+
+# --- keyword audit (deterministic; no model) ---------------------------------
+
+def keyword_audit(field: FieldDef, pages: list[Page]) -> dict[str, Any]:
+    """Search the whole document for a field's keywords. Used only when every
+    reader says not_found, so a silent miss becomes a reviewable amber."""
+    terms = list(dict.fromkeys(
+        k for k in (list(field.keywords) + _field_synonyms(field.id)) if k and len(k) > 1
+    ))
+    hits: dict[int, list[str]] = {}
+    for p in pages or []:
+        low = (p.text or "").lower()
+        found = [t for t in terms if _kw_in(t, low)]
+        if found:
+            hits[p.number] = found
+    return {
+        "found": bool(hits),
+        "pages": sorted(hits),
+        "terms": sorted({t for v in hits.values() for t in v}),
+        "by_page": hits,
+    }
+
+
+def _field_synonyms(field_id: str) -> list[str]:
+    try:
+        from .attributes import field_keywords
+        return list(field_keywords(field_id) or [])
+    except Exception:
+        return []
+
+
+def _kw_in(kw: str, low_text: str) -> bool:
+    k = kw.lower()
+    if len(k) <= 3 or k in {"rs", "inr", "usd", "yt", "@"}:
+        return bool(re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", low_text))
+    return k in low_text
+
+
+def audit_note(audit: dict[str, Any], field: FieldDef) -> str:
+    if not audit.get("found"):
+        return field.not_found_note or "Not found in the contract. Verify manually."
+    pages = ", ".join(str(p) for p in audit.get("pages", [])[:6])
+    return f"Related text on pages {pages}, no value extracted. The contract may use unusual wording."
+
+
+# --- quote-in-window check ---------------------------------------------------
+
+def quote_in_window(quote: str, window_text: str) -> bool:
+    q = _value_norm(quote)
+    w = _value_norm(window_text)
+    if not q:
+        return False
+    if q and q in w:
+        return True
+    qt = [t for t in q.split() if len(t) >= 2]
+    if len(qt) < 2:
+        return False
+    wt = _value_norm(w).split()
+    covered = sum(1 for t in qt if any(t in x or x in t for x in wt))
+    return covered / len(qt) >= 0.9
+
+
+def out_of_window_quotes(cands: list[Candidate], window_text_by_id: dict[str, str]) -> set[str]:
+    """Quote ids / candidate indices whose quote only matched elsewhere than the
+    window that produced them. These cap the field at amber."""
+    flagged: set[str] = set()
+    for idx, c in enumerate(cands):
+        if not c.window_id or c.window_id not in window_text_by_id:
+            continue
+        win = window_text_by_id[c.window_id]
+        for ev in c.quotes:
+            if ev.quote and not quote_in_window(ev.quote, win) and not quote_in_window(ev.quote, ""):
+                flagged.add(f"{idx}:{ev.page}:{match_norm(ev.quote)[:40]}")
+    return flagged
+
+
+def needs_reconcile(field: FieldDef, primary: Candidate, cands: list[Candidate]) -> bool:
+    """F/T mismatch, override, or a table-anchored / source conflict."""
+    present = [c for c in cands if c.status == "present" and c.value]
+    if len({_value_norm(c.value) for c in present}) > 1:
+        vals = [c.value for c in present]
+        for i in range(len(vals)):
+            for j in range(i + 1, len(vals)):
+                if not values_agree(field, vals[i], vals[j]) and not _is_partial_value(vals[i], vals[j]):
+                    return True
+    if any(c.role == "override" and c.status == "present" for c in cands):
+        return True
+    f = [c for c in present if c.source == "pass_f"]
+    t = [c for c in present if c.source == "pass_t"]
+    f_absent = [c for c in cands if c.source == "pass_f" and c.status == "not_found"]
+    t_absent = [c for c in cands if c.source == "pass_t" and c.status == "not_found"]
+    if (f and t_absent) or (t and f_absent):
+        return True
+    rules = [c for c in present if c.source == "rule" and ":table:" in c.note]
+    return any(not values_agree(field, primary.value, r.value) for r in rules if r.value)
+
+
+def _is_partial_value(primary: str, other: str) -> bool:
+    pv, ov = _value_norm(primary), _value_norm(other)
+    return bool(ov) and ov != pv and ov in pv
+
+
+def reconcile_field(field: FieldDef, cands: list[Candidate], client: OllamaClient,
+                    cfg: Settings | None = None, languages: list[str] | None = None,
+                    pages_by_no: dict[int, Any] | None = None) -> Candidate | None:
+    """Small, quote-only reconciliation. Never receives the whole document."""
+    cfg = cfg or get_settings()
+    present = [c for c in cands if c.status == "present" and c.value and c.quotes]
+    if not present:
+        return None
+    quote_rows: list[str] = []
+    quote_map: dict[str, tuple[Evidence, Candidate]] = {}
+    n = 0
+    for c in present:
+        cid = c.source if not c.note else f"{c.source}({c.note[:40]})"
+        block: list[str] = [f"--- candidate [{cid}] role={c.role} confidence={c.confidence:.2f} ---",
+                            f"value: {c.value}"]
+        for ev in c.quotes:
+            n += 1
+            qid = f"q{n}"
+            quote_map[qid] = (ev, c)
+            clause = ev.clause_id or "(none)"
+            block.append(f'quote {qid} [page {ev.page} clause {clause}]: "{ev.quote[:500]}"')
+        quote_rows.append("\n".join(block))
+    lines = "\n\n".join(quote_rows)
+    user = reconcile_user(field.label, field.id, field.description, lines)
+    messages = [{"role": "system", "content": RECONCILE_SYSTEM}, {"role": "user", "content": user}]
+    try:
+        obj = client.chat_json(
+            cfg.model_for(languages or []), messages, RECONCILE_SCHEMA,
+            num_ctx=cfg.llm_num_ctx, temperature=cfg.llm_temperature,
+            num_predict=cfg.llm_num_predict, think=cfg.think_for_field(field.id, field.group),
+            seed=cfg.llm_seed, keep_alive=cfg.llm_keep_alive, fallback_model=cfg.llm_fallback_model,
+        )
+    except Exception as exc:
+        return Candidate(
+            source="reconcile", value="", confidence=0.0, status="error",
+            note=f"reconcile failed: {exc}"[:200],
+        )
+    status = str(obj.get("status") or "unclear").lower()
+    if status not in ("present", "not_found", "unclear", "error"):
+        status = "unclear"
+    value = re.sub(r"\s+", " ", str(obj.get("value") or "")).strip()
+    reason = str(obj.get("reason") or "")[:300]
+    notes = str(obj.get("notes") or "")[:200]
+    ids = obj.get("supporting_quote_ids") or []
+    selected: list[Evidence] = []
+    clause_ids: list[str] = []
+    roles: list[str] = []
+    for qid in ids:
+        key = str(qid).strip().lower()
+        pair = quote_map.get(key) or quote_map.get(f"q{key.lstrip('q')}" if key.startswith("q") else f"q{key}")
+        if pair is None:
+            continue
+        ev, owner = pair
+        selected.append(ev)
+        if ev.clause_id:
+            clause_ids.append(ev.clause_id)
+        roles.append(owner.role)
+    role = "override" if "override" in roles else "value"
+    if status == "present" and value and selected:
+        return Candidate(
+            source="reconcile", value=value, quotes=selected, confidence=0.85,
+            status="present", role=role, clause_ids=list(dict.fromkeys(clause_ids)),
+            note=(reason or "reconciled")[:200], notes=notes,
+            model=str((obj.get("_meta") or {}).get("model") or ""),
+        )
+    if status == "not_found":
+        return Candidate(
+            source="reconcile", value="", confidence=0.8, status="not_found",
+            role="not_found", note=(reason or "reconciled not_found")[:200], notes=notes,
+            model=str((obj.get("_meta") or {}).get("model") or ""),
+        )
+    return Candidate(
+        source="reconcile", value="", confidence=0.5, status="unclear", role="unclear",
+        notes=notes, clause_ids=list(dict.fromkeys(clause_ids)),
+        note=(reason or "reconcile unclear")[:200],
+        model=str((obj.get("_meta") or {}).get("model") or ""),
+    )
+
+
+# --- cross-reference follow-up ----------------------------------------------
+
+def crossref_follow(field: FieldDef, cands: list[Candidate], docmap, cfg: Settings | None = None
+                    ) -> tuple[list[Clause], list[dict[str, Any]]]:
+    """References in values/quotes that are not already in the candidate clause set.
+
+    Returns the missing target clauses and the logged chains (max 2 hops)."""
+    from .docmap import Clause, extract_reference_strings
+    cfg = cfg or get_settings()
+    children: dict[str, list[Clause]] = {}
+    for cl in docmap.clauses:
+        if cl.parent_id:
+            children.setdefault(cl.parent_id, []).append(cl)
+
+    def block_of(cl: Clause) -> list[Clause]:
+        out, stack = [cl], [cl]
+        while stack:
+            cur = stack.pop()
+            for ch in children.get(cur.id, []):
+                if ch is not cl:
+                    out.append(ch)
+                    stack.append(ch)
+        return out
+
+    have = {cid for c in cands for cid in c.clause_ids}
+    for c in cands:
+        for ev in c.quotes:
+            if ev.clause_id:
+                have.add(ev.clause_id)
+    by_id = {cl.id: cl for cl in docmap.clauses}
+    frontier: list[Clause] = []
+    seen: set[str] = set(have)
+    chains: list[dict[str, Any]] = []
+    queue: list[tuple[Clause, int, list[str]]] = []
+    for c in cands:
+        for ref in extract_reference_strings(c.value or ""):
+            target = docmap.resolve_reference(ref)
+            if target and target.id not in seen:
+                queue.append((target, 1, [ref, target.id]))
+        for ev in c.quotes:
+            src = by_id.get(ev.clause_id)
+            if src is None:
+                continue
+            for ref in extract_reference_strings(src.text or ""):
+                target = docmap.resolve_reference(ref)
+                if target and target.id not in seen:
+                    queue.append((target, 1, [src.id, ref, target.id]))
+    hops_done = 0
+    while queue and hops_done < 12:
+        target, hop, chain = queue.pop(0)
+        hops_done += 1
+        if target.id in seen:
+            continue
+        for cl in block_of(target):
+            if cl.id not in seen:
+                seen.add(cl.id)
+                frontier.append(cl)
+        chains.append({"field_id": field.id, "hops": hop, "chain": chain, "target": target.id})
+        if hop >= 2:
+            continue
+        for ref in extract_reference_strings(target.text or ""):
+            nxt = docmap.resolve_reference(ref)
+            if nxt and nxt.id not in seen:
+                queue.append((nxt, hop + 1, chain + [ref, nxt.id]))
+    return frontier, chains
+
+
 def values_agree(field: FieldDef, a: str, b: str) -> bool:
     if not a or not b:
         return False
+    typed = typed_equal(field, a, b)
+    if typed is not None:
+        return typed
     if field.id == "permitted_languages":
         la, lb = _languages(_original_language_only(a)), _languages(_original_language_only(b))
         if la and lb:
@@ -348,10 +634,21 @@ def _best_haystack(c: Candidate, pages_by_no: dict[int, Any]) -> str:
 
 
 def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
-                pages_by_no: dict[int, Any]) -> FieldResult:
+                pages_by_no: dict[int, Any], *,
+                window_text_by_id: dict[str, str] | None = None,
+                reconcile_client: OllamaClient | None = None,
+                languages: list[str] | None = None) -> FieldResult:
     cfg = get_settings()
     cands = [c for c in cands if c.value or c.status in ("not_found", "unclear", "error")]
     realign(cands, aligner, pages_by_no)
+
+    present_for_recon = [c for c in cands if c.status == "present" and c.value]
+    if (reconcile_client is not None and cfg.reconcile_enabled and present_for_recon):
+        probe = max(present_for_recon, key=lambda c: c.confidence)
+        if needs_reconcile(field, probe, cands):
+            rc = reconcile_field(field, cands, reconcile_client, cfg, languages, pages_by_no)
+            if rc is not None and all(rc is not x for x in cands):
+                cands = cands + [rc]
 
     present = [c for c in cands if c.status == "present" and c.value and _shape_ok(field, c.value)]
     scored: list[tuple[float, Candidate]] = []
@@ -373,6 +670,10 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
         "conflict": False,
         "evidence_count": 0,
         "judge_used": any(c.source == "judge" for c in cands),
+        "agreement": {layer: "not_stated" for layer in _LAYER_ORDER},
+        "out_of_window": False,
+        "independent_reads": 0,
+        "model_confidences": {c.source: round(c.confidence, 3) for c in cands},
     }
 
     if scored:
@@ -448,6 +749,7 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
             and not _lang_superset(c)
             and (
                 c.source in ("r3_text", "human")
+                or c.source in ("pass_f", "pass_t", "reconcile", "full_vision", "vision_verify")
                 or (c.source == "r2_vision" and not judge_agree)
                 or (c.source == "rule" and ":table:" in c.note and c.confidence >= 0.85)
             )
@@ -459,6 +761,7 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
             and not _lang_superset(r)
             for r in rules
         )
+        matrix = agreement_matrix(field, primary, [primary] + others)
         checks.update(
             quote_located=grounded,
             value_supported=support,
@@ -466,6 +769,8 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
             rules_consistent=not rule_conflict,
             conflict=bool(disagree),
             evidence_count=len(_dedup([e for c in ([primary] + agree) for e in c.quotes])),
+            agreement=matrix,
+            layers=dict(matrix),
         )
 
         strong_absent = [c for c in cands if c.status == "not_found" and c.confidence >= 0.9]
@@ -473,7 +778,21 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
             c.source == "rule" and ":schedule:" in c.note and _grounded(c, field) for _, c in scored
         )
         if strong_absent and max(c.confidence for _, c in scored) < 0.75 and not schedule_ok:
+            audit = keyword_audit(field, list(pages_by_no.values())) if cfg.keyword_audit_enabled else {}
+            checks["keyword_audit"] = audit
             absent = max(strong_absent, key=lambda c: c.confidence)
+            if audit.get("found"):
+                return FieldResult(
+                    field_id=field.id,
+                    label=field.label,
+                    group=field.group,
+                    value=None,
+                    status="needs_review",
+                    confidence=0.3,
+                    candidates=cands,
+                    checks=checks,
+                    note=audit_note(audit, field),
+                )
             return FieldResult(
                 field_id=field.id,
                 label=field.label,
@@ -490,7 +809,29 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
         conf = min(0.99, primary.confidence * 0.72 + (0.14 if grounded else 0) + (0.09 if support else 0) + agreement_bonus)
         if disagree or rule_conflict:
             conf = min(conf, 0.6)
+        checks["model_confidences"] = {c.source: round(c.confidence, 3) for c in cands}
+        if window_text_by_id:
+            checks["out_of_window"] = bool(
+                out_of_window_quotes([primary] + others, window_text_by_id)
+            )
+        v3_active = any(
+            c.source in ("pass_f", "pass_t", "full_vision", "vision_verify") for c in cands
+        )
+        agree_layers: set[str] = set()
+        if v3_active:
+            agree_layers.add(_layer_of(primary))
+            for c in agree:
+                agree_layers.add(_layer_of(c))
+        checks["independent_reads"] = len(agree_layers) if v3_active else 1
+        reconciled = any(
+            c.source == "reconcile" and c.status == "present" and c.value
+            for c in ([primary] + agree)
+        )
         green = grounded and support and conf >= 0.7 and not disagree and not rule_conflict
+        if green and v3_active and (reconciled or primary.source == "reconcile" or len(agree_layers) < 2):
+            green = False
+        if green and checks["out_of_window"]:
+            green = False
         status = "present" if green else "needs_review"
         note = ""
         if not grounded:
@@ -499,6 +840,12 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
             note = "Quote located but it does not clearly contain the extracted value; verify manually."
         elif disagree or rule_conflict:
             note = "Sources disagree on this attribute; review the conflicting evidence."
+        elif checks["out_of_window"]:
+            note = "Quote was found only outside the window that produced it; capped for review."
+        elif v3_active and (reconciled or primary.source == "reconcile"):
+            note = "Resolved by reconciling conflicting quotes; review the supporting evidence."
+        elif v3_active and len(agree_layers) < 2:
+            note = "Only one reader states this value; review before accepting."
         final_value = _final_value(field, primary.value)
         evidence = _dedup([e for c in ([primary] + agree) for e in c.quotes])
         if not _is_composed(primary):
@@ -520,8 +867,22 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
     not_found = [c for c in cands if c.status == "not_found"]
     unclear = [c for c in cands if c.status == "unclear"]
     errors = [c for c in cands if c.status == "error"]
+    audit = keyword_audit(field, list(pages_by_no.values())) if cfg.keyword_audit_enabled else {}
+    checks["keyword_audit"] = audit
     if not_found and not errors:
         conf = sum(c.confidence for c in not_found) / max(1, len(not_found))
+        if audit.get("found"):
+            return FieldResult(
+                field_id=field.id,
+                label=field.label,
+                group=field.group,
+                value=None,
+                status="needs_review",
+                confidence=0.3,
+                candidates=cands,
+                checks=checks,
+                note=audit_note(audit, field),
+            )
         return FieldResult(
             field_id=field.id,
             label=field.label,

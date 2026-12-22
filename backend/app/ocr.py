@@ -146,6 +146,7 @@ def ocr_page(img: Image.Image) -> tuple[list[dict[str, Any]], list[str], list[st
     en_mean = sum(en_scores) / len(en_scores) if en_scores else 0.0
 
     langs = ["en"]
+    lang_for_best = ["en"]
     best = en_lines
     if "hi" in cfg.ocr_lang_list and (has_devanagari(en_text) or en_mean < 0.80 or not en_lines):
         try:
@@ -154,12 +155,23 @@ def ocr_page(img: Image.Image) -> tuple[list[dict[str, Any]], list[str], list[st
             hi_scores = [x["score"] for x in hi_lines if x["score"] > 0]
             hi_mean = sum(hi_scores) / len(hi_scores) if hi_scores else 0.0
             langs.append("hi")
-            if hi_lines and (has_devanagari(hi_text) and not has_devanagari(en_text) or hi_mean > en_mean + 0.02):
+            chosen_hi = bool(
+                hi_lines
+                and (
+                    (has_devanagari(hi_text) and not has_devanagari(en_text))
+                    or hi_mean > en_mean + 0.02
+                    or (not en_lines and hi_lines)
+                )
+            )
+            if chosen_hi:
                 best = hi_lines
+                lang_for_best = ["hi"]
+            elif has_devanagari(en_text) and has_devanagari(hi_text):
+                lang_for_best = ["hi"]
         except Exception as exc:  # pragma: no cover - depends on installed models
             warnings.append(f"Hindi OCR pass failed: {exc}")
 
-    return best, langs, warnings
+    return best, lang_for_best, warnings
 
 
 def normalize_conf(text: str) -> str:

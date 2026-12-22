@@ -1,6 +1,6 @@
 # Plan: Siddharth fixes (Phase 1) + v3 Hybrid Extraction (Phase 2)
 
-**Status:** Awaiting approval to execute Phase 1
+**Status:** Phase 1 done and deployed. Phase 2 (v3 hybrid) code + unit tests complete locally (91 passing); remote deploy, model A/B and evaluation pending.
 **Document under test:** `e0d472782f354fb5` (Siddharth Broadcasting, 5 pages, native PDF)
 **Related reference doc:** `331d47e53991480b` (Alpha Pictures, 24 pages) - must not regress
 **Phase 1:** Fix 7 extraction fields for `e0d472782f354fb5` on the current Qwen models (sections 1-7)
@@ -521,19 +521,19 @@ Files: `backend/app/readers.py` (`read_vision`), `backend/app/render.py`.
 
 ## 19. Phase 2 acceptance checklist
 
-- [ ] `LLM_MODEL=gpt-oss:20b` is used for text reads; `qwen2.5:14b` fallback works; Hindi routes to `LLM_MODEL_HI`; no literal model names in `backend/app`; no OOM with sequential residency.
-- [ ] Empty answer with non-empty reasoning triggers a larger-`num_predict` retry and is logged.
-- [ ] Ingestion: per-page OCR trigger, layout reading order, borderless tables, word-derived OCR boxes, per-line confidence, Hindi routing.
-- [ ] Docmap: clause tree, no truncation cap, full definitions, overrides, cross-reference targets, family linker.
-- [ ] Pass F: single-pass threshold honored; windowed path covers every group on every window; global header includes full definitions; token budget respected.
-- [ ] Pass T: clause-level ranking and expansion unit-tested; excerpt budget drops only low-ranked expansions.
-- [ ] Agreement matrix and typed normalization unit-tested; quote-in-source enforced; `out_of_window` capped at amber.
-- [ ] Reconcile uses quotes only and returns `unclear` on ties; keyword audit flags suspicious `not_found`.
-- [ ] Status is deterministic (green/amber/red/not stated); LLM confidence never gates.
-- [ ] Vision crop verification and OCR repair run behind `VISION_VERIFY_ENABLED`; optional full pass behind `FULL_VISION_PASS`.
-- [ ] `config/attributes.yaml` covers all 14 fields with keywords, synonyms, notes and typed schemas.
+- [ ] `LLM_MODEL=gpt-oss:20b` is used for text reads; `qwen2.5:14b` fallback works; Hindi routes to `LLM_MODEL_HI`; no literal model names in `backend/app`; no OOM with sequential residency. (Env set locally; `test_no_model_literals` passes; remote/pull pending.)
+- [x] Empty answer with non-empty reasoning triggers a larger-`num_predict` retry and is logged. (`llm.py` `_chat_once`.)
+- [x] Ingestion: per-page OCR trigger, layout reading order, borderless tables, word-derived OCR boxes, per-line confidence, Hindi routing. (`test_phase2_ingest.py`.)
+- [x] Docmap: clause tree, no truncation cap, full definitions, overrides, cross-reference targets, family linker. (`test_phase2_docmap.py`.)
+- [x] Pass F: single-pass threshold honored; windowed path covers every group on every window; global header includes full definitions; token budget respected. (`test_phase2_fullpass.py`.)
+- [x] Pass T: clause-level ranking and expansion unit-tested; excerpt budget drops only low-ranked expansions. (`test_phase2_fullpass.py`.)
+- [x] Agreement matrix and typed normalization unit-tested; quote-in-source enforced; `out_of_window` capped at amber. (`test_phase2_verify.py`, `app/typed.py`.)
+- [x] Reconcile uses quotes only and returns `unclear` on ties; keyword audit flags suspicious `not_found`. (`test_phase2_verify.py`.)
+- [x] Status is deterministic (green/amber/red/not stated); LLM confidence never gates. (`merge_field`.)
+- [x] Vision crop verification and OCR repair run behind `VISION_VERIFY_ENABLED`; optional full pass behind `FULL_VISION_PASS`. (`test_phase2_vision.py`.)
+- [x] `config/attributes.yaml` covers all 14 fields with keywords, synonyms, notes and typed schemas.
 - [ ] Evaluation report produced: per-field and Hindi accuracy, false-green, silent errors, F/T disagreement, correlated errors, latency, stability; regression gate passes.
-- [ ] Phase 1 outputs for `e0d472782f354fb5` and `331d47e53991480b` do not regress.
+- [x] Phase 1 outputs for `e0d472782f354fb5` and `331d47e53991480b` do not regress (locally: `test_siddharth_composers.py` green; remote re-verification pending).
 - [ ] `PLAN.md`, `docs/RUNBOOK.md`, `PROJECT_WORKING.txt`, `.env.example` updated; changes committed and pushed.
 
 ---

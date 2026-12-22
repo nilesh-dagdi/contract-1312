@@ -79,6 +79,14 @@ def crop_webp(doc_dir: Path, pdf_path: Path, page_no: int, bbox_norm: tuple[floa
     return buf.getvalue()
 
 
+def crop_b64(pdf_path: Path, page_no: int, bbox_norm: tuple[float, float, float, float],
+             pad: float = 0.01) -> str:
+    """Crop an evidence region and return raw base64 (no data-URL prefix) for the VLM."""
+    import base64
+
+    return base64.b64encode(crop_webp(pdf_path.parent, pdf_path, page_no, bbox_norm, pad)).decode("ascii")
+
+
 def page_data_url(doc_dir: Path, pdf_path: Path, page_no: int, max_side: int = 1600) -> str:
     import base64
 

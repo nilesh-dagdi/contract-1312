@@ -9,18 +9,29 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from .align import Aligner
 from .config import get_settings
 from .docmap import build_docmap
 from .fields import FIELDS, FIELD_BY_ID, FieldDef
+from .fullpass import build_windows, run_pass_f, window_texts
 from .ingest import ingest_pdf
 from .llm import OllamaClient
 from .models import Candidate, CanonicalDocument, ExtractionResult
-from .readers import judge_field, read_text, read_vision
+from .readers import (
+    apply_ocr_replacements,
+    judge_field,
+    ocr_repair,
+    read_full_vision,
+    read_text,
+    read_vision,
+    vision_verify,
+)
 from .retrieve import excerpt_text, rank_pages
 from .rules import run_rules
 from .storage import get_store
+from .targeted import run_followups, run_pass_t
 from .verify import merge_field, similar
 
 _executor: ThreadPoolExecutor | None = None
@@ -168,7 +179,43 @@ def _process(job_id: str, doc: dict) -> None:
 
     text_cands: dict[str, Candidate] = {}
     vision_cands: dict[str, Candidate] = {}
-    if llm_available:
+    aligner = Aligner(pages)
+    pages_by_no = {p.number: p for p in pages}
+    doc_languages = canonical.meta.languages or []
+    window_text_by_id: dict[str, str] = {}
+    v3_logs: dict[str, Any] = {}
+
+    if llm_available and cfg.v3_hybrid_enabled:
+        progress(20, "repair", "Checking low-confidence OCR regions with the vision model")
+        if cfg.vision_verify_enabled and client.has_model(cfg.vlm_model) and any(p.low_conf_units for p in pages):
+            rep_warnings, replacements = ocr_repair(client, doc_dir, original, pages, cfg)
+            if replacements:
+                repaired = apply_ocr_replacements(pages, replacements)
+                structure = build_docmap(pages)
+                (doc_dir / "docmap.json").write_text(
+                    json.dumps(structure.to_dict(), ensure_ascii=False), encoding="utf-8"
+                )
+                aligner = Aligner(pages)
+                pages_by_no = {p.number: p for p in pages}
+                v3_logs["ocr_repair"] = {"replacements": repaired, "warnings": rep_warnings[:10]}
+                store.add_event(job_id, "repair", f"Repaired {repaired} low-confidence OCR regions")
+
+        progress(28, "reading", "Pass F: full-coverage windowed read")
+        windows = build_windows(pages, structure, cfg)
+        window_text_by_id = window_texts(windows)
+        pass_f, f_logs = run_pass_f(client, pages, structure, list(FIELDS), doc_languages, cfg)
+        v3_logs["pass_f"] = f_logs
+        store.add_event(job_id, "reading", f"Pass F ran {len(windows)} window(s)",
+                        data={"windows": [w.id for w in windows]})
+
+        progress(55, "reading", "Pass T: targeted clause-level read")
+        pass_t, t_logs = run_pass_t(client, pages, structure, list(FIELDS), doc_languages, cfg)
+        v3_logs["pass_t"] = t_logs
+        full_vision: dict[str, Candidate] = {}
+        if cfg.full_vision_pass:
+            progress(62, "vision", "Independent full-vision read for scan quality")
+            full_vision = read_full_vision(client, doc_dir, original, pages, list(FIELDS), cfg)
+    elif llm_available:
         progress(22, "reading", "Reading contract text with the local LLM")
         store.add_event(job_id, "reading", f"R3 text pass over {len(FIELDS)} attributes")
         text_cands = read_text(client, pages, list(FIELDS), batch_size=4, docmap=structure)
@@ -187,11 +234,45 @@ def _process(job_id: str, doc: dict) -> None:
     else:
         progress(74, "reading", "Skipping LLM readers (model unavailable)")
 
-    progress(76, "verifying", "Grounding quotes and verifying values")
-    aligner = Aligner(pages)
+    progress(76, "verifying", "Grounding quotes, reconciling conflicts and verifying values")
     field_results = []
+
+    if cfg.v3_hybrid_enabled and llm_available:
+        cands_by_field = {f.id: (list(rule_cands.get(f.id, [])) + pass_f.get(f.id, []) + pass_t.get(f.id, [])
+                                 + ([full_vision[f.id]] if f.id in full_vision else [])) for f in FIELDS}
+        follow_extra, follow_chains = run_followups(
+            client, pages, structure, cands_by_field, list(FIELDS), doc_languages, cfg
+        )
+        v3_logs["crossref"] = follow_chains
+        if follow_chains:
+            store.add_event(job_id, "verifying", f"Cross-reference follow-up on {len(follow_chains)} chain(s)")
+        for f in FIELDS:
+            cands_by_field[f.id] = cands_by_field.get(f.id, []) + follow_extra.get(f.id, [])
+
     for f in FIELDS:
-        cands: list[Candidate] = []
+        if cfg.v3_hybrid_enabled and llm_available:
+            cands = list(cands_by_field.get(f.id, []))
+            fr = merge_field(
+                f, cands, aligner, pages_by_no,
+                window_text_by_id=window_text_by_id,
+                reconcile_client=client if cfg.reconcile_enabled else None,
+                languages=doc_languages,
+            )
+            if cfg.vision_verify_enabled and fr.status == "present" and fr.value:
+                best = next((c for c in cands if c.source in ("pass_f", "pass_t", "rule") and c.quotes), None)
+                vv = vision_verify(client, doc_dir, original, f, best, pages, cfg) if best else None
+                if vv is not None:
+                    if vv.status == "unclear":
+                        fr.status = "needs_review"
+                        fr.note = "Vision verification contradicted the extracted value; review."
+                        fr.checks["vision_verify"] = "contradiction"
+                    else:
+                        fr.checks["vision_verify"] = "confirm"
+                field_results.append(fr)
+            else:
+                field_results.append(fr)
+            continue
+        cands = []
         cands.extend(rule_cands.get(f.id, []))
         if f.id in text_cands:
             cands.append(text_cands[f.id])
@@ -217,9 +298,19 @@ def _process(job_id: str, doc: dict) -> None:
             if not jc:
                 continue
             all_c = fr.candidates + [jc]
-            new_fr = merge_field(f, all_c, aligner, pages_by_no)
+            new_fr = merge_field(
+                f, all_c, aligner, pages_by_no,
+                window_text_by_id=window_text_by_id or None,
+                languages=doc_languages if cfg.v3_hybrid_enabled else None,
+            )
             idx2 = next(i for i, x in enumerate(field_results) if x.field_id == f.id)
             field_results[idx2] = new_fr
+
+    if v3_logs:
+        try:
+            (doc_dir / "passlog.json").write_text(json.dumps(v3_logs, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
 
     summary = {
         "present": sum(1 for r in field_results if r.status == "present"),

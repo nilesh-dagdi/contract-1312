@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from typing import Any
@@ -8,6 +9,8 @@ from typing import Any
 import httpx
 
 from .config import get_settings
+
+log = logging.getLogger("contractzee.llm")
 
 EXTRACT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -21,6 +24,7 @@ EXTRACT_SCHEMA: dict[str, Any] = {
                     "value": {"type": ["string", "null"]},
                     "status": {"type": "string", "enum": ["present", "not_found", "unclear"]},
                     "confidence": {"type": "number"},
+                    "notes": {"type": "string", "maxLength": 200},
                     "quotes": {
                         "type": "array",
                         "items": {
@@ -28,6 +32,7 @@ EXTRACT_SCHEMA: dict[str, Any] = {
                             "properties": {
                                 "text": {"type": "string"},
                                 "page": {"type": "integer"},
+                                "clause_id": {"type": "string"},
                             },
                             "required": ["text", "page"],
                         },
@@ -38,6 +43,63 @@ EXTRACT_SCHEMA: dict[str, Any] = {
         }
     },
     "required": ["fields"],
+}
+
+FULLPASS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "fields": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "field_id": {"type": "string"},
+                    "value": {"type": ["string", "null"]},
+                    "status": {"type": "string", "enum": ["present", "not_found", "unclear"]},
+                    "role": {"type": "string", "enum": ["value", "override", "unclear", "not_found"]},
+                    "quotes": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "text": {"type": "string"},
+                                "page": {"type": "integer"},
+                                "clause_id": {"type": "string"},
+                            },
+                            "required": ["text", "page"],
+                        },
+                    },
+                    "notes": {"type": "string", "maxLength": 200},
+                    "confidence": {"type": "number"},
+                },
+                "required": ["field_id", "value", "status", "role", "quotes"],
+            },
+        }
+    },
+    "required": ["fields"],
+}
+
+RECONCILE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "field_id": {"type": "string"},
+        "value": {"type": ["string", "null"]},
+        "status": {"type": "string", "enum": ["present", "unclear", "not_found"]},
+        "supporting_quote_ids": {"type": "array", "items": {"type": "string"}},
+        "reason": {"type": "string"},
+        "notes": {"type": "string", "maxLength": 200},
+    },
+    "required": ["field_id", "value", "status", "supporting_quote_ids", "reason"],
+}
+
+VISION_VERIFY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "transcription": {"type": "string"},
+        "supports": {"type": ["boolean", "null"]},
+        "reason": {"type": "string"},
+    },
+    "required": ["transcription", "supports", "reason"],
 }
 
 JUDGE_SCHEMA: dict[str, Any] = {
@@ -139,35 +201,106 @@ class OllamaClient:
             pass
         return ""
 
-    def chat_json(self, model: str, messages: list[dict[str, Any]], schema: dict[str, Any],
-                  num_ctx: int, temperature: float = 0.0, images: list[str] | None = None,
-                  num_predict: int = 2200) -> dict[str, Any]:
+    def _payload(self, model: str, messages: list[dict[str, Any]], schema: dict[str, Any],
+                 num_ctx: int, temperature: float, seed: int, num_predict: int,
+                 think: str | None, keep_alive: str,
+                 images: list[str] | None = None) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": False,
             "format": schema,
-            "keep_alive": "30m",
+            "keep_alive": keep_alive,
             "options": {
                 "num_ctx": num_ctx,
                 "temperature": temperature,
                 "top_p": 0.9,
-                "seed": 42,
+                "seed": seed,
                 "num_predict": num_predict,
             },
         }
+        if think:
+            payload["think"] = think
         if images:
             payload["messages"] = list(messages)
             payload["messages"][-1] = dict(payload["messages"][-1])
             payload["messages"][-1]["images"] = images
+        return payload
+
+    def _chat_once(self, payload: dict[str, Any], num_ctx: int) -> dict[str, Any]:
         data = self._post("/api/chat", payload, timeout=self.timeout)
+        msg = data.get("message") or {}
+        content = msg.get("content") or ""
+        thinking = msg.get("thinking") or data.get("thinking") or ""
+        if not content and thinking:
+            bigger = min(max(int(payload["options"]["num_predict"]) * 2, 4096), max(4096, num_ctx // 2))
+            log.warning("Empty answer with reasoning (%d chars); retrying with num_predict=%d", len(thinking), bigger)
+            retry_payload = dict(payload)
+            retry_payload["options"] = dict(payload["options"], num_predict=bigger)
+            data2 = self._post("/api/chat", retry_payload, timeout=self.timeout)
+            msg2 = data2.get("message") or {}
+            if msg2.get("content"):
+                data2["_empty_answer_retry"] = True
+                return data2
+            data = data2
+            msg = msg2
+            content = msg.get("content") or ""
+        if not content:
+            raise LLMError("Empty response from Ollama")
+        return data
+
+    def chat_json(self, model: str, messages: list[dict[str, Any]], schema: dict[str, Any],
+                  num_ctx: int, temperature: float = 0.0, images: list[str] | None = None,
+                  num_predict: int = 2200, think: str | None = None,
+                  seed: int | None = None, keep_alive: str | None = None,
+                  fallback_model: str | None = None) -> dict[str, Any]:
+        cfg = get_settings()
+        use_seed = cfg.llm_seed if seed is None else seed
+        use_keep_alive = keep_alive or cfg.llm_keep_alive
+        payload = self._payload(model, messages, schema, num_ctx, temperature,
+                                use_seed, num_predict, think, use_keep_alive, images)
+        used_model = model
+        fallback_used = False
+        retries = 1 if cfg.llm_fallback_enabled else 0
+        last: Exception | None = None
+        for attempt in range(retries + 1):
+            try:
+                data = self._chat_once(payload, num_ctx)
+                break
+            except LLMError as exc:
+                last = exc
+                msg_low = str(exc).lower()
+                if payload.get("think") and "think" in msg_low and "support" in msg_low or (
+                    payload.get("think") and "think" in msg_low and "unknown" in msg_low
+                ):
+                    payload = dict(payload)
+                    payload.pop("think", None)
+                    try:
+                        data = self._chat_once(payload, num_ctx)
+                        break
+                    except LLMError as exc2:
+                        last = exc2
+                        exc = exc2
+                if attempt < retries and fallback_model and fallback_model != used_model:
+                    log.warning("Text model %s failed (%s); retrying with fallback %s",
+                                used_model, str(exc)[:160], fallback_model)
+                    used_model = fallback_model
+                    fallback_used = True
+                    payload = dict(payload, model=fallback_model)
+                    continue
+                raise
+        else:  # pragma: no cover
+            raise last or LLMError("Ollama call failed")
         msg = data.get("message") or {}
         content = msg.get("content") or ""
         if not content:
             raise LLMError("Empty response from Ollama")
         obj = parse_json(content)
         obj["_meta"] = {
-            "model": data.get("model", model),
+            "model": data.get("model", used_model),
+            "requested_model": model,
+            "fallback_used": fallback_used,
+            "empty_answer_retry": bool(data.get("_empty_answer_retry")),
             "eval_count": data.get("eval_count"),
             "prompt_eval_count": data.get("prompt_eval_count"),
             "total_duration": data.get("total_duration"),
