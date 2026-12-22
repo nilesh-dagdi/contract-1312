@@ -421,6 +421,11 @@ confidence, status="present", note="rule:..."). Helpers:
       "for a period of N years/months/weeks" (0.72).
     - Date sentences mentioning term/period/commence/expiry: value = sentence,
       0.55.
+    - _term_compose (0.92, "rule:term-composed"): joins the Duration row
+      (with month conversion), Start Date row, Execution/Effective Date table
+      row (pretty-printed), Annexure-B end-date check, and Licensed Runs
+      (single run / natural repeats / Original Run + Repeat platform); keeps
+      row/annexure evidence and returns a present composed candidate.
 
   territory:
     - Table label "Territory/Licensed Territory" -> 0.9.
@@ -441,10 +446,17 @@ confidence, status="present", note="rule:..."). Helpers:
     - Regexes for "dubbed/subtitled/broadcast/exploit ... in <Language list>"
       and "language(s) shall be <Language list>", with a fixed list of
       language names including Indian languages and major foreign ones.
-    - Candidates from "licensed/permitted language" labels get +0.08;
-      "original language" labels get -0.2.
+    - Candidates from explicit "licensed/permitted language" labels are
+      boosted to confidence >= 0.94 with note
+      "rule:licensed-language-priority"; "original language" labels get -0.2.
+      verify.py selects that grounded row as primary and suppresses non-human
+      language-set conflicts (e.g. R3 "[Hindi, Odiya]" or vision "Hindi").
 
   license_fees_payment_tranches:
+    - _fees_compose (0.92, "rule:fees-composed") runs first and short-circuits
+      when fee/payment/delivery rows are present: fee amount plus taxes and
+      per-episode rate, payment tranches, and delivery tranches from the
+      Delivery row; row evidence kept for each component.
     - _fee_block: captures the "License Fee/Royalty/Fee/Consideration/Amount/
       Remuneration" multi-line amount block AND the "Payment Terms/Payment and
       Delivery Terms/Payment Schedule" block on the same page, and combines
@@ -483,6 +495,10 @@ confidence, status="present", note="rule:..."). Helpers:
 
   holdback:
     - Table label "holdback/hold-back/black-out/moratorium" -> 0.85.
+    - _holdback_block (0.92, "rule:holdback-composed"): finds the daypart
+      "time bands of ..." telecast clause, extracts up to 3 IST time bands
+      with labels (Original Run / Natural Repeat N), language and territory,
+      and composes the time-band / competing-channel protection summary.
     - Sentence regexes for hold-back clauses and for "shall not/not permitted
       to exploit|broadcast|telecast|stream|release ... for/until/during ..."
       -> sentence, 0.6.
@@ -507,6 +523,12 @@ confidence, status="present", note="rule:..."). Helpers:
 
   specific_restrictions:
     - Table label "Restrictions/Prohibitions" -> 0.8.
+    - _restrictions_block (0.92, "rule:restrictions-composed"): joins sentences
+      (dropping Docusign footer tokens) and composes four clauses when found:
+      no assignment/transfer/sub-licensing without prior written consent; no
+      dubbing/translating/subtitling except as permitted; Live Date + Start/End
+      confirmation; staged delivery tranche percentages/days. Joined with
+      "; " (each clause keeps its source sentence as evidence).
     - Sentence regex for shall not / must not / not permitted / prohibited /
       no right to / restriction; rejects sentence fragments starting lowercase
       or < 25 chars; de-duplicates by first 80 normalised chars; skips "shall
@@ -515,6 +537,10 @@ confidence, status="present", note="rule:..."). Helpers:
       otherwise 0.5. Max 5 candidates.
 
   kind_of_licensed_rights:
+    - _kind_compose (0.92, "rule:kind-composed") runs first and short-circuits
+      when the Licensed Rights row yields the rights type: composes
+      "<Exclusive|Non-exclusive> <type> Rights for N <unit>" plus
+      "(Title, M episodes of K minutes each)" from Title and No. of Content.
     - Table label "Kind of Rights / Licensed Rights / Rights Granted / Nature
       of Rights" -> 0.9. The value is enriched:
         * normalise to "<Base> Rights" if it does not end with "rights"
@@ -714,9 +740,14 @@ model sets a final status; deterministic code does.
           allowed / prohibited / language / N/A etc.
     fees: must contain a currency marker, percent, or long digit group
     specific_restrictions: must contain prohibition/restriction language
-    holdback: must mention holdback/blackout/moratorium/N/A/duration
+      (including "No assignment/dubbing/sub", "without prior written consent",
+      "must confirm", "Delivery is staged")
+    holdback: must mention holdback/blackout/moratorium/N/A/duration or
+      time bands / competing / daypart
     permitted_languages: must contain a known language or the word language
     kind_of_licensed_rights: must contain a rights/medium keyword.
+    excluded_rights also accepts "not expressly granted", "remain vested",
+    "retained by the Licensor".
 
 10.3 Scoring candidates
   For each present candidate:
@@ -739,10 +770,18 @@ model sets a final status; deterministic code does.
 
 10.4 Choosing the primary candidate
   - Start from the highest score.
+  - Composed rule candidate: the highest-scoring grounded "rule:*-composed"
+    candidate becomes primary and makes the result authoritative (skips
+    containment upgrade and suppresses conflict flags; no fragment evidence).
+  - Licensed-language priority: a grounded rule candidate with note
+    "rule:licensed-language-priority" becomes primary; non-human candidates
+    whose language set differs are suppressed from disagreement and
+    rule_conflict checks.
   - Containment upgrade: if another candidate is grounded and shape-valid and
     its normalised value strictly contains the primary's normalised value and
     is at least 20 characters longer, it becomes primary (e.g. the full
-    multi-line term block instead of its first line).
+    multi-line term block instead of its first line). Skipped for composed
+    and licensed-language-primary cases.
 
 10.5 Agreement and conflict detection
   - values_agree(field, a, b):
@@ -760,12 +799,14 @@ model sets a final status; deterministic code does.
   - agree = others that agree or are partial; grounded/support are inherited
     from agreeing candidates.
   - disagree = a non-agreeing, non-partial candidate with confidence >= 0.7
-    that is not overridden by an authoritative rule block, when it is:
+    that is not overridden by an authoritative rule block/composed primary,
+    and not shadowed by licensed-language priority, when it is:
       * source r3_text or human, or
       * source r2_vision and no judge candidate agrees with primary, or
       * source rule with ":table:" in note and confidence >= 0.85.
   - rule_conflict = any rule ":table:" candidate with confidence >= 0.85 that
-    disagrees with the primary.
+    disagrees with the primary, unless the primary is an authoritative
+    composed rule or the candidate is shadowed by licensed-language priority.
   - checks dict records: quote_located, value_supported, source_agreement,
     rules_consistent, conflict, evidence_count, judge_used.
 

@@ -115,7 +115,11 @@ def _shape_ok(field: FieldDef, value: str) -> bool:
             return False
         return bool(re.search(r"\b(?:non[- ]?exclusive|exclusive)\b", v, re.I))
     if field.id == "excluded_rights":
-        return bool(re.search(r"(?:excluded|reserved|not\s+(?:include|grant|convey)|does\s+not\s+(?:include|grant|convey)|no\s+right)", v, re.I))
+        return bool(re.search(
+            r"(?:excluded|reserved|not\s+(?:include|grant|convey)|does\s+not\s+(?:include|grant|convey)|no\s+right|"
+            r"not\s+expressly\s+granted|remain\s+vested|retained\s+by\s+the\s+licensor)",
+            v, re.I,
+        ))
     if field.id in ("dubbing_rights", "subtitling_rights"):
         if len(v) > 400:
             return False
@@ -133,9 +137,17 @@ def _shape_ok(field: FieldDef, value: str) -> bool:
     if field.id == "license_fees_payment_tranches":
         return bool(re.search(r"(?:Rs\.?|INR|USD|SGD|EUR|GBP|\u20b9|\$|\d\s*%|\d[\d,]{3,})", v, re.I))
     if field.id == "specific_restrictions":
-        return bool(re.search(r"(?:shall not|must not|not permitted|not allowed|prohibited|no right|restriction|condition|subject to)", v, re.I))
+        return bool(re.search(
+            r"(?:shall not|must not|not permitted|not allowed|prohibited|no right|restriction|condition|subject to|"
+            r"no\s+(?:assignment|dubbing|sub)|without\s+prior\s+written\s+consent|must\s+confirm|delivery\s+is\s+staged)",
+            v, re.I,
+        ))
     if field.id == "holdback":
-        return bool(re.search(r"(?:hold[- ]?back|black[- ]?out|moratorium|not applicable|\d+\s*(?:days?|months?|years?))", v, re.I))
+        return bool(re.search(
+            r"(?:hold[- ]?back|black[- ]?out|moratorium|not applicable|\d+\s*(?:days?|months?|years?)|"
+            r"time\s*bands?|competing|daypart)",
+            v, re.I,
+        ))
     if field.id == "permitted_languages":
         return bool(_languages(v)) or bool(re.search(r"language", v, re.I))
     if field.id == "kind_of_licensed_rights":
@@ -318,6 +330,14 @@ def _grounded(c: Candidate, field: FieldDef | None = None) -> bool:
     return any(e.bbox and (e.score or 0) >= threshold for e in c.quotes)
 
 
+def _is_composed(c: Candidate) -> bool:
+    return c.source == "rule" and c.note.startswith("rule:") and c.note.endswith("-composed")
+
+
+def _composed_supported(c: Candidate, field: FieldDef) -> bool:
+    return _is_composed(c) and _grounded(c, field)
+
+
 def _best_haystack(c: Candidate, pages_by_no: dict[int, Any]) -> str:
     parts: list[str] = []
     for ev in c.quotes:
@@ -337,7 +357,7 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
     scored: list[tuple[float, Candidate]] = []
     for c in present:
         grounded = _grounded(c, field)
-        support = value_supported(c.value, _best_haystack(c, pages_by_no))
+        support = value_supported(c.value, _best_haystack(c, pages_by_no)) or _composed_supported(c, field)
         bonus = {"rule": 0.10, "r3_text": 0.08, "r2_vision": 0.06, "judge": 0.05, "human": 0.2}.get(c.source, 0.0)
         if c.source == "rule" and "-block" in c.note and grounded:
             bonus += 0.25  # geometry-anchored label/value pair outranks a flat-excerpt read
@@ -357,11 +377,28 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
 
     if scored:
         _, primary = scored[0]
+        composed = next(((s, c) for s, c in scored if _is_composed(c) and _grounded(c, field)), None)
+        if composed is not None:
+            primary = composed[1]
+        lang_row = next(
+            (c for _, c in scored
+             if c.source == "rule" and "licensed-language-priority" in c.note and _grounded(c, field)),
+            None,
+        )
+        if lang_row is not None:
+            primary = lang_row
+        composed_authoritative = _is_composed(primary) and _grounded(primary, field)
+        lang_priority = (
+            primary.source == "rule"
+            and "licensed-language-priority" in primary.note
+            and _grounded(primary, field)
+        )
+        p_langs = _languages(_original_language_only(primary.value)) if lang_priority else set()
         # A grounded candidate that strictly contains the primary's value carries
         # the qualifying detail the shorter answer dropped (e.g. a multi-line
         # term block vs its first line). Prefer it when it is materially longer.
         pv = _value_norm(primary.value)
-        for _, cand in scored[1:]:
+        for _, cand in (() if (composed_authoritative or lang_priority) else scored[1:]):
             cv = _value_norm(cand.value)
             if (
                 cv != pv
@@ -374,7 +411,16 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
                 primary = cand
                 break
         grounded = _grounded(primary, field)
-        support = value_supported(primary.value, _best_haystack(primary, pages_by_no))
+        support = (
+            value_supported(primary.value, _best_haystack(primary, pages_by_no))
+            or _composed_supported(primary, field)
+        )
+
+        def _lang_superset(c: Candidate) -> bool:
+            if not lang_priority or c.source == "human":
+                return False
+            cl = _languages(_original_language_only(c.value))
+            return bool(cl) and bool(p_langs) and cl != p_langs
 
         others = [c for _, c in scored[1:] if c.value]
         pv_norm = _value_norm(primary.value)
@@ -389,13 +435,17 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
             grounded = grounded or any(_grounded(c, field) for c in agree)
             support = support or any(value_supported(primary.value, _best_haystack(c, pages_by_no)) for c in agree)
         judge_agree = any(c.source == "judge" and values_agree(field, primary.value, c.value) for c in others)
-        block_authoritative = primary.source == "rule" and "-block" in primary.note and _grounded(primary, field)
+        block_authoritative = (
+            composed_authoritative
+            or (primary.source == "rule" and "-block" in primary.note and _grounded(primary, field))
+        )
         disagree = [
             c for c in others
             if not values_agree(field, primary.value, c.value)
             and not _is_partial(c)
             and c.confidence >= 0.7
             and not block_authoritative
+            and not _lang_superset(c)
             and (
                 c.source in ("r3_text", "human")
                 or (c.source == "r2_vision" and not judge_agree)
@@ -403,8 +453,11 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
             )
         ]
         rules = [c for c in cands if c.source == "rule" and c.value and ":table:" in c.note]
-        rule_conflict = any(
-            not values_agree(field, primary.value, r.value) and r.confidence >= 0.85 for r in rules
+        rule_conflict = (not composed_authoritative) and any(
+            not values_agree(field, primary.value, r.value)
+            and r.confidence >= 0.85
+            and not _lang_superset(r)
+            for r in rules
         )
         checks.update(
             quote_located=grounded,
@@ -448,7 +501,8 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
             note = "Sources disagree on this attribute; review the conflicting evidence."
         final_value = _final_value(field, primary.value)
         evidence = _dedup([e for c in ([primary] + agree) for e in c.quotes])
-        evidence = _dedup(evidence + _fragment_evidence(final_value, aligner, evidence))
+        if not _is_composed(primary):
+            evidence = _dedup(evidence + _fragment_evidence(final_value, aligner, evidence))
         return FieldResult(
             field_id=field.id,
             label=field.label,

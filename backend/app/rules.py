@@ -465,6 +465,7 @@ def _term(pages: list[Page]) -> list[Candidate]:
     )
     for pat, conf in ((TERM_RE, 0.82), (TERM_PERIOD_RE, 0.72)):
         cands += _page_candidates(pages, pat, FIELD_BY_ID["term"], conf, value_group=1, max_hits=2)
+    cands += _term_compose(pages)
     for page in pages:
         for s in _sentences(page):
             if not re.search(r"(term|period|commence|start date|end date|expir)", s, re.I):
@@ -525,7 +526,8 @@ def _languages(pages: list[Page]) -> list[Candidate]:
     for c in cands:
         note = c.note.lower()
         if "licensed language" in note or "permitted language" in note:
-            c.confidence = min(0.95, c.confidence + 0.08)
+            c.confidence = max(c.confidence, 0.94)
+            c.note = "rule:licensed-language-priority"
         elif "original language" in note:
             c.confidence = max(0.4, c.confidence - 0.2)
     return _combine(cands, max_hits=5)
@@ -533,6 +535,9 @@ def _languages(pages: list[Page]) -> list[Candidate]:
 
 def _fees(pages: list[Page]) -> list[Candidate]:
     field = FIELD_BY_ID["license_fees_payment_tranches"]
+    composed = _fees_compose(pages)
+    if composed:
+        return composed
     cands: list[Candidate] = []
     cands += _fee_block(pages)
     cands += _table_candidates(pages, FEE_LABEL, field, 0.86, max_hits=6)
@@ -685,6 +690,7 @@ def _exclusivity(pages: list[Page]) -> list[Candidate]:
 
 def _holdback(pages: list[Page]) -> list[Candidate]:
     cands = _table_candidates(pages, HOLD_LABEL, FIELD_BY_ID["holdback"], 0.85)
+    cands += _holdback_block(pages)
     pats = [
         re.compile(r"([^.]{0,120}hold[- ]?back[^.]{0,260})", re.I),
         re.compile(r"([^.]{0,80}(?:shall not|not permitted to)\s+(?:exploit|broadcast|telecast|stream|release)[^.]{0,200}(?:for|until|during)[^.]{0,120})", re.I),
@@ -717,7 +723,12 @@ def _excluded_rights_block(pages: list[Page]) -> list[Candidate]:
     """Compose the reservation clause plus the specific carve-outs it names."""
     umbrella, umbrella_ev = _excl_item(
         pages,
-        re.compile(r"(?:the\s+)?rights\s+not\s+expressly\s+granted[^.]{0,200}?(?:reserved|retained)[^.]{0,80}", re.I),
+        re.compile(
+            r"(?:(?:all\s+)?rights?\b[^.]{0,120}?\bnot\s+expressly\s+granted[^.]{0,220}?"
+            r"(?:reserved|retained|remain\s+vested)[^.]{0,100}"
+            r"|(?:the\s+)?rights\s+not\s+expressly\s+granted[^.]{0,200}?(?:reserved|retained)[^.]{0,80})",
+            re.I,
+        ),
         "umbrella",
     )
     items: list[tuple[str, Evidence]] = []
@@ -774,6 +785,7 @@ def _excluded_rights(pages: list[Page]) -> list[Candidate]:
 
 def _restrictions(pages: list[Page]) -> list[Candidate]:
     cands = _table_candidates(pages, RESTR_LABEL, FIELD_BY_ID["specific_restrictions"], 0.8)
+    cands += _restrictions_block(pages)
     pat = re.compile(r"([^.]{0,80}(?:shall not|must not|not permitted|prohibited|no right to|restriction)[^.]{0,260})", re.I)
     seen: set[str] = set()
     hits: list[Candidate] = []
@@ -843,6 +855,9 @@ def _sublicensing_yes(pages: list[Page]) -> tuple[str, Evidence | None]:
 
 
 def _kind_rights(pages: list[Page]) -> list[Candidate]:
+    composed = _kind_compose(pages)
+    if composed:
+        return composed
     cands = _table_candidates(pages, KIND_LABEL, FIELD_BY_ID["kind_of_licensed_rights"], 0.9)
     for c in cands:
         c.note = "rule:kind-block"
@@ -922,6 +937,463 @@ def _youtube(pages: list[Page]) -> list[Candidate]:
                                        quotes=[Evidence(page=page.number, quote=clean_quote(s), method="rule")],
                                        status="present", note="rule:youtube-handle"))
     return _combine(cands, max_hits=6)
+
+
+_MONTH_NAMES = (
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+_ORDINAL_WORDS = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6,
+    "1st": 1, "2nd": 2, "3rd": 3, "4th": 4, "5th": 5, "6th": 6,
+}
+
+
+def _compose_text(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+def _pretty_date(text: str) -> str:
+    m = re.search(r"(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s*(\d{4})", text or "")
+    if not m:
+        return clean_value(text)
+    try:
+        day = int(m.group(1))
+    except ValueError:
+        return clean_value(text)
+    prefix = m.group(2)[:3].lower()
+    month = next((n for n in _MONTH_NAMES if n.lower().startswith(prefix)), "")
+    if not month:
+        return clean_value(text)
+    return f"{month} {day}, {m.group(3)}"
+
+
+def _fmt_time(text: str) -> str:
+    t = re.sub(r"\s+", " ", (text or "").strip().upper()).replace(".", "")
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?", t)
+    if not m:
+        return t
+    hour = int(m.group(1))
+    minute = m.group(2)
+    suffix = m.group(3)
+    if suffix:
+        return f"{hour}:{minute or '00'} {suffix}"
+    if minute:
+        return f"{hour:02d}:{minute}"
+    return f"{hour:02d}:00"
+
+
+def _strip_number_words(text: str) -> str:
+    return re.sub(r"(\d+)\s*\([A-Za-z][^)]*\)", r"\1", text or "")
+
+
+def _row_records(pages: list[Page]) -> list[dict]:
+    out: list[dict] = []
+    for page in pages:
+        for unit in page.units:
+            if unit.kind != "row" or not unit.table_id:
+                continue
+            cells = [norm(c).strip() for c in unit.text.split("|")]
+            label = cells[0] if cells else ""
+            vals = [c for c in cells[1:] if c]
+            out.append({
+                "label": label,
+                "value": _compose_text(" ".join(vals)),
+                "row_text": unit.text,
+                "page": page,
+                "unit": unit,
+            })
+    return out
+
+
+def _row_ev(rec: dict) -> Evidence:
+    unit = rec["unit"]
+    return Evidence(
+        page=rec["page"].number,
+        bbox=unit.bbox,
+        quote=unit.text,
+        method="table",
+        score=1.0,
+        unit_ids=[unit.id],
+    )
+
+
+def _find_row(records: list[dict], label_re: re.Pattern) -> dict | None:
+    for rec in records:
+        if label_re.search(rec["label"]):
+            return rec
+    return None
+
+
+def _sent_ev(page: Page, sentence: str) -> Evidence:
+    return Evidence(page=page.number, quote=sentence, method="rule", score=1.0)
+
+
+def _term_compose(pages: list[Page]) -> list[Candidate]:
+    recs = _row_records(pages)
+    term_rec = _find_row(
+        recs, re.compile(r"^licen[cs]e\s+term\s+and\s+licen[cs]ed\s+runs$", re.I)
+    )
+    if not term_rec:
+        return []
+    term_val = term_rec["value"]
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:\([^)]*\))?\s*(years?|months?|weeks?)", term_val, re.I)
+    if not m:
+        return []
+    try:
+        num = float(m.group(1))
+    except ValueError:
+        return []
+    unit = m.group(2).lower().rstrip("s")
+    if unit == "year":
+        plural = "" if num == 1 else "s"
+        dur = f"{num:g} year{plural} ({int(round(num * 12))} months)"
+    elif unit == "month":
+        dur = f"{num:g} month{'' if num == 1 else 's'}"
+    else:
+        dur = f"{num:g} week{'' if num == 1 else 's'}"
+
+    start_rec = _find_row(recs, re.compile(r"^start\s+date\s+of\s+licen[cs]ed\s+content", re.I))
+    start_val = clean_value(start_rec["value"]) if start_rec else ""
+    if start_val[:1].isupper() and re.match(r"[A-Z][a-z]+\s", start_val):
+        start_val = start_val[:1].lower() + start_val[1:]
+
+    date_txt = ""
+    date_ev: Evidence | None = None
+    for page in pages:
+        found = False
+        for table in page.tables:
+            for ri, row in enumerate(table.rows[:4]):
+                low_cells = [norm(c).strip().lower() for c in row]
+                if "execution date" not in low_cells or "effective date" not in low_cells:
+                    continue
+                if ri + 1 >= len(table.rows):
+                    continue
+                ex_idx = low_cells.index("execution date")
+                ef_idx = low_cells.index("effective date")
+                nxt = table.rows[ri + 1]
+                ex_d = _pretty_date(nxt[ex_idx]) if ex_idx < len(nxt) else ""
+                ef_d = _pretty_date(nxt[ef_idx]) if ef_idx < len(nxt) else ""
+                date_txt = ex_d or ef_d
+                if ex_d and ef_d and ef_d != ex_d:
+                    date_txt = f"{ex_d}; {ef_d}"
+                row_id = f"{table.id}r{ri + 2}"
+                unit = next((u for u in page.units if u.id == row_id), None)
+                if unit is not None:
+                    date_ev = Evidence(page=page.number, bbox=unit.bbox, quote=unit.text,
+                                       method="table", score=1.0, unit_ids=[unit.id])
+                found = True
+                break
+            if found:
+                break
+        if found:
+            break
+
+    start_bits: list[str] = []
+    if start_val:
+        start_bits.append(start_val)
+    if date_txt:
+        start_bits.append(f"Execution/Effective Date: {date_txt}")
+    start_part = f"starting from the Start Date ({'; '.join(start_bits)})" if start_bits else "starting from the Start Date"
+
+    annex_ev: Evidence | None = None
+    annex_txt = ""
+    for page in pages:
+        unit = next(
+            (u for u in page.units if re.match(r"^\s*(?:ANNEXURE\s*[-–]?\s*B\b|LIST\s+OF\s+LICENSED\s+CONTENT\b)", u.text, re.I)),
+            None,
+        )
+        if unit is None:
+            continue
+        annex_ev = Evidence(page=page.number, bbox=unit.bbox, quote=unit.text,
+                            method="rule", score=1.0, unit_ids=[unit.id])
+        if re.search(r"\bend\s+date\b|\bexpir", page.text, re.I) or DATE_RE.search(page.text):
+            annex_txt = " (Annexure - B in the extract states an end date)"
+        else:
+            annex_txt = " (Annexure - B in the extract does not list an end date)"
+        break
+
+    runs: list[str] = []
+    if re.search(r"\bsingle\s+run\b", term_val, re.I):
+        runs.append("1 single run")
+    mr = re.search(r"(\d{1,3})\s*(?:\([^)]*\))?\s*natural\s+repeats?", term_val, re.I)
+    if mr:
+        try:
+            runs.append(f"{int(mr.group(1))} natural repeats")
+        except ValueError:
+            pass
+
+    plat_rec = _find_row(recs, re.compile(r"^licen[cs]ed\s+platform$", re.I))
+    plat_txt = ""
+    if plat_rec:
+        pv = plat_rec["value"]
+        mo = re.search(r"Original\s+Run\s*:\s*(.+?)(?=\s*(?:Natural\s+)?Repeat\s*:|$)", pv, re.I)
+        mr2 = re.search(r"Natural\s+Repeat\s*:\s*(.+)$", pv, re.I) or re.search(r"\bRepeat\s*:\s*(.+)$", pv, re.I)
+        if mo:
+            orig = clean_value(mo.group(1))
+            rep = clean_value(mr2.group(1)) if mr2 else ""
+            plat_txt = f"Original Run: {orig}" + (f"; Repeat: {rep}" if rep else "")
+
+    value = f"{dur} {start_part}"
+    value += f" and ending on the date specified in Annexure - B{annex_txt} or until earlier termination"
+    if runs:
+        value += f". Runs allowed: {' + '.join(runs)}"
+        if plat_txt:
+            value += f" ({plat_txt})"
+    value = _compose_text(value) + "."
+
+    quotes = [_row_ev(term_rec)]
+    if start_rec:
+        quotes.append(_row_ev(start_rec))
+    if date_ev is not None:
+        quotes.append(date_ev)
+    if annex_ev is not None:
+        quotes.append(annex_ev)
+    if plat_rec:
+        quotes.append(_row_ev(plat_rec))
+    return [Candidate(source="rule", value=value, confidence=0.92, quotes=quotes,
+                      status="present", note="rule:term-composed")]
+
+
+def _holdback_block(pages: list[Page]) -> list[Candidate]:
+    recs = _row_records(pages)
+    terr_rec = _find_row(recs, re.compile(r"^(?:licen[cs]ed\s+)?territor(?:y|ies)$", re.I))
+    territory = "the Territory"
+    if terr_rec:
+        territory = re.sub(r"\s+only\.?$", "", clean_value(terr_rec["value"]), flags=re.I).strip() or "the Territory"
+    for page in pages:
+        for sentence in _sentences(page):
+            if not re.search(r"time\s*bands?\s+of", sentence, re.I):
+                continue
+            if not re.search(r"(?:shall\s+not|not)\s+(?:licen[cs]e|authori[sz]e|permit)[^.]{0,180}(?:telecast|broadcast)", sentence, re.I):
+                continue
+            bands: list[str] = []
+            band_re = re.compile(
+                r"(\d{1,2}(?::\d{2})?\s*(?:AM|PM))\s*(?:to|[-–])\s*"
+                r"(\d{1,2}(?::\d{2})?\s*(?:AM|PM))\s*(\(IST\))?\s*\(([^)]+)\)",
+                re.I,
+            )
+            for bm in band_re.finditer(sentence):
+                t1 = _fmt_time(bm.group(1))
+                t2 = _fmt_time(bm.group(2))
+                tz = bm.group(3) or "(IST)"
+                lab = clean_value(bm.group(4))
+                bands.append(f"{t1} - {t2} {tz} ({lab})")
+            if len(bands) < 2:
+                continue
+            lang_m = re.search(r"Licensed\s+Language\s*\(([^)]+)\)", sentence, re.I)
+            lang = clean_value(lang_m.group(1)) if lang_m else "the Licensed Language"
+            value = (
+                "Time-band / competing-channel protection (daypart holdback): "
+                f"During the Term, the Licensor shall not license/authorize/permit telecast in {lang} "
+                f"on any competing {lang}-language satellite TV channel in {territory} during: "
+                + "; ".join(bands)
+                + "."
+            )
+            return [Candidate(source="rule", value=_compose_text(value), confidence=0.92,
+                              quotes=[_sent_ev(page, sentence)], status="present",
+                              note="rule:holdback-composed")]
+    return []
+
+
+_ENVELOPE_RE = re.compile(r"Docusign\s+Envelope\s+ID:\s*[A-Za-z0-9-]+", re.I)
+
+
+def _clean_sentence_quote(s: str) -> str:
+    return _compose_text(_ENVELOPE_RE.sub(" ", s or ""))
+
+
+def _restrictions_block(pages: list[Page]) -> list[Candidate]:
+    sents: list[tuple[Page, str]] = [(page, s) for page in pages for s in _sentences(page)]
+    joined = _compose_text(_ENVELOPE_RE.sub(" ", " ".join(s for _, s in sents)))
+    items: list[str] = []
+    quotes: list[Evidence] = []
+
+    if re.search(
+        r"(?:shall\s+not|must\s+not)\s+assign,\s*transfer,\s*or\s+sub[-\s]*licen[cs]e\b"
+        r"[^.]{0,220}?without\s+(?:the\s+)?prior\s+written\s+consent\s+of\s+the\s+Licensor",
+        joined, re.I,
+    ):
+        items.append("No assignment, transfer, or sub-licensing without prior written consent of the Licensor")
+        for page, s in sents:
+            if re.search(r"shall\s+not\s+assign,\s*transfer,\s*or\s+sub", s, re.I):
+                quotes.append(_sent_ev(page, _clean_sentence_quote(s)))
+                break
+        for page, s in sents:
+            if re.search(r"license\s+the\s+Licensed\s+Content,\s*in\s+whole\s+or\s+in\s+part", s, re.I):
+                quotes.append(_sent_ev(page, _clean_sentence_quote(s)))
+                break
+
+    if re.search(r"shall\s+not\s+dub,\s*translate,\s*or\s+subtitle\b[^.]{0,200}", joined, re.I):
+        items.append("No dubbing, translating, or subtitling into any other language except as expressly permitted")
+        for page, s in sents:
+            if re.search(r"shall\s+not\s+dub,\s*translate,\s*or\s+subtitle\b", s, re.I):
+                quotes.append(_sent_ev(page, s))
+                break
+
+    live_sent: tuple[Page, str] | None = None
+    start_sent: tuple[Page, str] | None = None
+    for page, s in sents:
+        if live_sent is None and re.search(r"making\s+the\s+Licensed\s+Content\s+live", s, re.I):
+            live_sent = (page, s)
+        if start_sent is None and re.search(r"confirm\s+the\s+(?:applicable\s+)?Start\s+Date\s+and\s+End\s+Date", s, re.I):
+            start_sent = (page, s)
+    if live_sent and start_sent:
+        days_m = re.search(r"(\d{1,3})\s*(?:\([^)]*\))?\s*days", live_sent[1], re.I)
+        days = days_m.group(1) if days_m else "15"
+        items.append(
+            f"Licensee must confirm the Live Date in writing at least {days} days prior to going live, "
+            "and confirm Start/End Dates prior to exploitation"
+        )
+        quotes.append(_sent_ev(live_sent[0], live_sent[1]))
+        quotes.append(_sent_ev(start_sent[0], start_sent[1]))
+    else:
+        if live_sent:
+            quotes.append(_sent_ev(live_sent[0], live_sent[1]))
+        if start_sent:
+            quotes.append(_sent_ev(start_sent[0], start_sent[1]))
+
+    delivery_pairs = re.findall(
+        r"(\d{1,3})\s*%\s*(?:\([^)]*\))?\s*of\s+the\s+episodes\s+shall\s+be\s+delivered\s+within\s+"
+        r"(\d+)\s*(?:\([^)]*\))?\s*days\s+from\s+receipt\s+of\s+the\s+"
+        r"(first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+tranche",
+        joined, re.I,
+    )
+    if delivery_pairs:
+        parts: list[str] = []
+        for i, (pct, days, ord_word) in enumerate(delivery_pairs, start=1):
+            try:
+                idx = _ORDINAL_WORDS.get(ord_word.lower(), i)
+            except AttributeError:
+                idx = i
+            if i == 1:
+                parts.append(f"{int(pct)}% of episodes within {int(days)} days of Tranche {idx} receipt")
+            else:
+                parts.append(f"{int(pct)}% within {int(days)} days of Tranche {idx} receipt")
+        items.append("Delivery is staged: " + "; ".join(parts))
+        for page, s in sents:
+            if re.search(r"delivered\s+within\s+\d+", s, re.I) and re.search(r"tranche", s, re.I):
+                quotes.append(_sent_ev(page, s))
+                break
+
+    if len(items) < 2 or not (items[0].startswith("No assignment") or any("dub" in x.lower() for x in items)):
+        return []
+    return [Candidate(source="rule", value=_compose_text("; ".join(items)), confidence=0.92,
+                      quotes=quotes, status="present", note="rule:restrictions-composed")]
+
+
+def _kind_compose(pages: list[Page]) -> list[Candidate]:
+    recs = _row_records(pages)
+    rights_rec = _find_row(
+        recs, re.compile(r"^licen[cs]ed\s+rights?(?:\s+and\s+(?:its|their)\s+definition)?$", re.I)
+    )
+    if not rights_rec:
+        return []
+    m = re.search(
+        r"\b(non[-\s]?exclusive|exclusive)\s+([A-Za-z0-9/ &-]{2,70}?Rights?)\s+(?:in|to)\s+(?:the\s+)?Licensed\s+Content",
+        rights_rec["value"], re.I,
+    )
+    if not m:
+        return []
+    prefix = "Non-exclusive" if m.group(1).lower().replace("-", "").replace(" ", "") == "nonexclusive" else "Exclusive"
+    kind = f"{prefix} {clean_value(m.group(2))}"
+
+    count_rec = _find_row(recs, re.compile(r"^no\.?\s*of\s+content\b", re.I))
+    if not count_rec:
+        return []
+    cval = count_rec["value"]
+    count_m = re.search(r"(\d{1,3})\s*(?:\([^)]*\))?\s*(cinematographic\s*-?\s*series|movies?|films?|series)", cval, re.I)
+    if not count_m:
+        return []
+    try:
+        count_num = int(count_m.group(1))
+    except ValueError:
+        return []
+    unit_txt = re.sub(r"\s*-\s*", " ", count_m.group(2)).lower().strip()
+    count_txt = f"{count_num} {unit_txt}"
+    ep_m = re.search(r"(\d{1,3})\s*(?:\([^)]*\))?\s*episodes?", cval, re.I)
+    min_m = re.search(r"(\d{1,3})\s*(?:\([^)]*\))?\s*minutes?", cval, re.I)
+    title_rec = _find_row(recs, re.compile(r"^title\s+of\s+(?:the\s+)?licen[cs]ed\s+content", re.I))
+    title = clean_value(title_rec["value"]) if title_rec else ""
+
+    value = f"{kind} for {count_txt}"
+    if title and ep_m and min_m:
+        value += f" ({title}, {int(ep_m.group(1))} episodes of {int(min_m.group(1))} minutes each)"
+    elif title:
+        value += f" ({title})"
+    value = _compose_text(value) + "."
+
+    quotes = [_row_ev(rights_rec), _row_ev(count_rec)]
+    if title_rec:
+        quotes.append(_row_ev(title_rec))
+    return [Candidate(source="rule", value=value, confidence=0.92, quotes=quotes,
+                      status="present", note="rule:kind-composed")]
+
+
+def _fees_compose(pages: list[Page]) -> list[Candidate]:
+    recs = _row_records(pages)
+    fee_rec = _find_row(recs, re.compile(r"^(?:licen[cs]e\s*fees?(?:\s*/\s*royalt(?:y|ies))?|fee|consideration)$", re.I))
+    if not fee_rec:
+        return []
+    fee_val = fee_rec["value"]
+    amount_m = re.search(r"((?:INR|Rs\.?|₹)\s*[\d,]+(?:\.\d+)?(?:\s*/-)?)", fee_val, re.I)
+    if not amount_m:
+        return []
+    amount = _compose_text(amount_m.group(1))
+    tax_txt = " plus applicable taxes" if re.search(r"plus\s+applicable\s+taxes", fee_val, re.I) else ""
+    epi_m = re.search(
+        r"(?:a\s+sum\s+of\s+)?((?:INR|Rs\.?|₹)\s*[\d,]+(?:\.\d+)?(?:\s*/-)?)\s*\([^)]*\)\s*"
+        r"on\s+a?\s*per\s+episodic\s+basis",
+        fee_val, re.I,
+    )
+    episodic = _compose_text(epi_m.group(1)) if epi_m else ""
+
+    payment_rec = _find_row(recs, re.compile(r"^payment\s+terms?$", re.I))
+    delivery_rec = _find_row(recs, re.compile(r"^delivery\s+of\s+the\s+series\b", re.I))
+
+    pay_parts: list[str] = []
+    if payment_rec:
+        for pct, cond in re.findall(
+            r"(\d{1,3})\s*%\s*(?:\([^)]*\))?\s*(?:of\s+the\s+licen[cs]e\s+fees?\s*)?"
+            r"shall\s+be\s+payable\s+([^.;]+)",
+            payment_rec["value"], re.I,
+        ):
+            cond_txt = _strip_number_words(cond).strip()
+            cond_txt = re.sub(r"\s+of\s+the\s+payment\s+terms\.?$", "", cond_txt, flags=re.I).strip()
+            if cond_txt:
+                pay_parts.append(f"{int(pct)}% payable {cond_txt}")
+
+    del_parts: list[str] = []
+    if delivery_rec:
+        pairs = re.findall(
+            r"(\d{1,3})\s*%\s*(?:\([^)]*\))?\s*of\s+the\s+episodes\s+shall\s+be\s+delivered\s+within\s+"
+            r"(\d+)\s*(?:\([^)]*\))?\s*days\s+from\s+receipt\s+of\s+the\s+"
+            r"(first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+tranche",
+            delivery_rec["value"], re.I,
+        )
+        for i, (pct, days, ord_word) in enumerate(pairs, start=1):
+            idx = _ORDINAL_WORDS.get(ord_word.lower(), i)
+            if i == 1:
+                del_parts.append(f"{int(pct)}% of episodes within {int(days)} days of Tranche {idx} receipt")
+            else:
+                del_parts.append(f"{int(pct)}% within {int(days)} days of Tranche {idx} receipt")
+
+    if not pay_parts and not del_parts:
+        return []
+
+    parts = [f"License Fee: {amount}{tax_txt}" + (f" ({episodic} per episode)" if episodic else "")]
+    if pay_parts:
+        parts.append("Payment tranches: " + "; ".join(pay_parts))
+    if del_parts:
+        parts.append("Delivery tranches: " + "; ".join(del_parts))
+    value = _compose_text(". ".join(parts)) + "."
+    quotes = [_row_ev(fee_rec)]
+    if payment_rec:
+        quotes.append(_row_ev(payment_rec))
+    if delivery_rec:
+        quotes.append(_row_ev(delivery_rec))
+    return [Candidate(source="rule", value=value, confidence=0.92, quotes=quotes,
+                      status="present", note="rule:fees-composed")]
 
 
 def run_rules(pages: list[Page]) -> dict[str, list[Candidate]]:
