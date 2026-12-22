@@ -208,7 +208,7 @@ function FieldDetails({ field }) {
       {cands.map((c, i) => (
         <div key={i} className="cand">
           <span className={`src src-${c.source}`}>{c.source}</span>
-          {c.role && c.role !== "value" && <span className="role-badge">{c.role}</span>}
+          {c.role && c.role !== "base" && c.role !== "value" && <span className="role-badge">{c.role}</span>}
           <span className="cand-value">{c.value || <em>{c.status}</em>}</span>
           <span className="conf">{pct(c.confidence)}</span>
           {c.note && <div className="cand-note">{c.note}</div>}

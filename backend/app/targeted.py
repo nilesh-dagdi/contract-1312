@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
-from .attributes import field_keywords
+from .attributes import field_keywords, render_field_spec
 from .config import Settings, get_settings
 from .docmap import Clause, DocMap
 from .fields import FIELDS, FieldDef
@@ -12,6 +12,8 @@ from .fullpass import (
     GROUP_ORDER_T,
     clause_marker,
     estimate_tokens,
+    model_confidence,
+    normalize_model_role,
 )
 from .llm import FULLPASS_SCHEMA, OllamaClient
 from .models import Candidate, Evidence, Page
@@ -154,7 +156,7 @@ def _ordered_fields_t(fields: list[FieldDef], group: str) -> list[FieldDef]:
 
 
 def _field_spec(fields: Iterable[FieldDef]) -> str:
-    return "\n".join(f"- {f.id} ({f.label}): {f.description}" for f in fields)
+    return render_field_spec([f.id for f in fields])
 
 
 def _group_excerpt(docmap: DocMap, fields: list[FieldDef], budget_tokens: int,
@@ -232,18 +234,13 @@ def _parse_pass_t(obj: dict[str, Any], fields: list[FieldDef], group: str, model
         if status not in ("present", "not_found", "unclear", "error"):
             status = "unclear"
         value = re.sub(r"\s+", " ", str(item.get("value") or "")).strip()
-        role = str(item.get("role") or "value").lower()
-        if role not in ("value", "override", "unclear", "not_found"):
-            role = "value"
+        role = normalize_model_role(item.get("role"))
         if status != "present":
             value = ""
         elif not value:
-            status, role = "unclear", "unclear"
+            status, role = "unclear", "base"
         notes = str(item.get("notes") or "")[:200]
-        try:
-            conf = max(0.0, min(1.0, float(item.get("confidence", 0.5))))
-        except (TypeError, ValueError):
-            conf = 0.5
+        references = [str(r).strip() for r in (item.get("references") or []) if str(r).strip()]
         clause_ids: list[str] = []
         for q in item.get("quotes") or []:
             if isinstance(q, dict) and q.get("clause_id"):
@@ -252,12 +249,25 @@ def _parse_pass_t(obj: dict[str, Any], fields: list[FieldDef], group: str, model
             if isinstance(cid, str) and cid:
                 clause_ids.append(cid)
         out[fid] = Candidate(
-            source="pass_t", value=value, quotes=_parse_evidence(item), confidence=conf,
+            source="pass_t", value=value, quotes=_parse_evidence(item),
+            confidence=model_confidence(status),
             status=status, note=notes or f"pass_t:{group}", role=role,
-            clause_ids=list(dict.fromkeys(clause_ids)), window_id=f"T:{group}",
-            notes=notes, model=model,
+            clause_ids=list(dict.fromkeys(clause_ids)), references=references,
+            window_id=f"T:{group}", notes=notes, model=model,
         )
     return out
+
+
+def _definitions_block(docmap: DocMap, excerpt: str, limit: int = 20) -> str:
+    low = (excerpt or "").lower()
+    lines: list[str] = []
+    for d in docmap.definitions:
+        term = str(d.get("term") or "").strip()
+        if len(term) >= 2 and re.search(rf"(?<![a-z0-9]){re.escape(term.lower())}(?![a-z0-9])", low):
+            lines.append(f"{term}: {str(d.get('definition') or '').strip()}")
+        if len(lines) >= limit:
+            break
+    return "\n".join(lines)
 
 
 def run_pass_t(client: OllamaClient, pages: list[Page], docmap: DocMap,
@@ -276,7 +286,8 @@ def run_pass_t(client: OllamaClient, pages: list[Page], docmap: DocMap,
         if not gfields:
             continue
         excerpt = _group_excerpt(docmap, gfields, cfg.targeted_max_tokens, cfg.targeted_top_clauses)
-        user = pass_t_user(excerpt, _field_spec(gfields), group)
+        defs = _definitions_block(docmap, excerpt)
+        user = pass_t_user(excerpt, _field_spec(gfields), group, defs)
         messages = [{"role": "system", "content": PASS_T_SYSTEM}, {"role": "user", "content": user}]
         think = max((cfg.think_for_field(f.id, f.group) for f in gfields), key=lambda x: rank.get(x, 1))
         try:

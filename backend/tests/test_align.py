@@ -1,7 +1,21 @@
 from __future__ import annotations
 
-from app.align import Aligner, match_norm
+from app.align import Aligner, match_norm, strip_markers
 from app.models import Page, Unit
+
+
+def test_strip_markers_removes_clause_and_table_scaffolding() -> None:
+    assert strip_markers("[[p2 | c3.1]] The Territory is India only") == "The Territory is India only"
+    assert strip_markers("[TABLE p1t1] Term | 18 months") == "Term | 18 months"
+    assert strip_markers("[[p9 | c5]] [[p9 | c6]]") == ""
+
+
+def test_align_locates_quote_containing_markers() -> None:
+    p = _page()
+    a = Aligner([p])
+    ev = a.locate("[[p1 | c2]] The Term of this Agreement shall be for a period of 1.5 years.", 1)
+    assert ev is not None and ev.score >= 0.99
+    assert "[[" not in ev.quote and "p1" not in ev.quote
 
 
 def _page() -> Page:

@@ -9,6 +9,16 @@ from rapidfuzz import fuzz
 from .models import BBox, Evidence, Page, Unit
 
 
+# Scaffolding we inject into the LLM view of the document (clause markers and table/page
+# labels). These characters are NOT in the PDF/OCR text, so any quote that still carries a
+# marker fails to locate. Strip them defensively before matching and before storing evidence.
+_MARKER_RE = re.compile(r"\[\[.*?\]\]|\[\s*(?:TABLE|PAGE)\b[^\]]*\]", re.I)
+
+
+def strip_markers(s: str) -> str:
+    return _MARKER_RE.sub(" ", s or "").strip()
+
+
 def match_norm(s: str) -> str:
     s = unicodedata.normalize("NFKC", s or "").lower()
     s = re.sub(r"(?<=\d)o(?=[\d,./-]|\b|$)", "0", s)
@@ -99,7 +109,8 @@ class Aligner:
 
     def locate(self, quote: str, page_hint: int | None = None,
                min_score: float = 82.0) -> Evidence | None:
-        q = match_norm(quote)[:1200]
+        clean = strip_markers(quote)
+        q = match_norm(clean)[:1200]
         if len(q) < 4 or not any(ch.isalnum() for ch in q):
             return None
         q_tokens = q.split()
@@ -174,7 +185,7 @@ class Aligner:
         return Evidence(
             page=pno,
             bbox=bbox,
-            quote=quote,
+            quote=clean[:1200],
             matched_text=matched[:600],
             method=method,
             score=round(min(1.0, score / 100.0), 3),

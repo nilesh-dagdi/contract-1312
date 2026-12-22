@@ -56,13 +56,17 @@ FULLPASS_SCHEMA: dict[str, Any] = {
                     "field_id": {"type": "string"},
                     "value": {"type": ["string", "null"]},
                     "status": {"type": "string", "enum": ["present", "not_found", "unclear"]},
-                    "role": {"type": "string", "enum": ["value", "override", "unclear", "not_found"]},
+                    "role": {"type": "string", "enum": ["base", "override", "definition", "schedule"]},
+                    "references": {"type": "array", "items": {"type": "string"}},
                     "quotes": {
                         "type": "array",
                         "items": {
                             "type": "object",
                             "properties": {
-                                "text": {"type": "string"},
+                                "text": {
+                                    "type": "string",
+                                    "description": "verbatim contract text; MUST NOT contain [[pN | cX]] or [TABLE ...] markers",
+                                },
                                 "page": {"type": "integer"},
                                 "clause_id": {"type": "string"},
                             },
@@ -70,7 +74,6 @@ FULLPASS_SCHEMA: dict[str, Any] = {
                         },
                     },
                     "notes": {"type": "string", "maxLength": 200},
-                    "confidence": {"type": "number"},
                 },
                 "required": ["field_id", "value", "status", "role", "quotes"],
             },
@@ -96,7 +99,8 @@ VISION_VERIFY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "transcription": {"type": "string"},
-        "supports": {"type": ["boolean", "null"]},
+        "supports": {"enum": [True, False, "cannot_tell"]},
+        "difference": {"type": "string"},
         "reason": {"type": "string"},
     },
     "required": ["transcription", "supports", "reason"],

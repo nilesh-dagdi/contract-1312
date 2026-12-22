@@ -76,6 +76,16 @@ def test_vision_verify_confirm_and_contradict() -> None:
     assert readers.vision_verify(_VlmClient(), Path("."), Path("x.pdf"), f, nob, [p], cfg=readers.get_settings()) is None
 
 
+def test_vision_verify_cannot_tell_is_neutral() -> None:
+    p = _unit_page()[0]
+    f = FIELD_BY_ID["license_fees_payment_tranches"]
+    cand = Candidate(source="pass_f", value="INR 12,90,000", confidence=0.8,
+                     quotes=[Evidence(page=1, quote="INR 12,90,000", bbox=(0.1, 0.1, 0.9, 0.13), clause_id="p1u1")])
+    client = _VlmClient(supports="cannot_tell")
+    out = readers.vision_verify(client, Path("."), Path("x.pdf"), f, cand, [p], cfg=readers.get_settings())
+    assert out is not None and out.status == "present" and "cannot_tell" in out.note
+
+
 def test_full_vision_pass_respects_flag_and_groups() -> None:
     pages = [Page(number=n, width=1, height=1, width_pt=1, height_pt=1, has_text=False, text="t", llm_text="t")
              for n in range(1, 6)]

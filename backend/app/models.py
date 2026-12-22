@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 BBox = tuple[float, float, float, float]
 
@@ -102,11 +102,19 @@ class Candidate(BaseModel):
     confidence: float = 0.0
     status: Literal["present", "not_found", "unclear", "error"] = "present"
     note: str = ""
-    role: Literal["value", "override", "unclear", "not_found"] = "value"
+    role: Literal["base", "override", "definition", "schedule", "value", "unclear", "not_found"] = "base"
     clause_ids: list[str] = Field(default_factory=list)
+    references: list[str] = Field(default_factory=list)
     window_id: str = ""
     notes: str = ""
     model: str = ""
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _normalize_role(cls, v: Any) -> str:
+        # Legacy role values ("value", and status-flavoured "unclear"/"not_found") collapse
+        # to "base"; status now carries present/not_found/unclear.
+        return {"value": "base", "unclear": "base", "not_found": "base"}.get(str(v), str(v) or "base")
 
 
 class FieldResult(BaseModel):

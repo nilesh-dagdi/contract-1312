@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .config import get_settings
+from .attributes import render_field_spec
 from .docmap import DocMap, override_notes
 from .fields import FieldDef
 from .ingest import norm
@@ -39,10 +40,7 @@ Output JSON only, matching the required schema."""
 
 
 def _field_spec(fields: Iterable[FieldDef]) -> str:
-    lines = []
-    for f in fields:
-        lines.append(f"- {f.id} ({f.label}): {f.description}")
-    return "\n".join(lines)
+    return render_field_spec([f.id for f in fields])
 
 
 def _as_candidates(items: list[dict], pages: list[int], source: str) -> dict[str, Candidate]:
@@ -379,17 +377,17 @@ def vision_verify(client: OllamaClient, doc_dir: Path, pdf_path: Path, field: Fi
     supports = obj.get("supports")
     transcription = norm(str(obj.get("transcription") or ""))
     reason = str(obj.get("reason") or "")[:200]
-    role = "value"
+    difference = str(obj.get("difference") or "")[:200]
     if supports is False:
-        status, value = "unclear", ""
+        status, value, tag = "unclear", "", "contradiction"
     elif supports is True:
-        status, value = "present", cand.value
-    else:
-        status, value = "unclear", cand.value
+        status, value, tag = "present", cand.value, "confirm"
+    else:  # "cannot_tell" or missing -> neutral, never treated as a contradiction
+        status, value, tag = "present", cand.value, "cannot_tell"
     out = Candidate(
-        source="vision_verify", value=value, confidence=cand.confidence,
-        status=status, role=role,  # type: ignore[arg-type]
-        note=f"vision_verify supports={supports}"[:200],
+        source="vision_verify", value=value, confidence=0.75,
+        status=status, role="base",
+        note=(f"vision_verify={tag}" + (f" | {difference}" if difference else ""))[:200],
         quotes=[Evidence(page=located.page, quote=(transcription or located.quote)[:500],
                          bbox=located.bbox, clause_id=located.clause_id)],
     )

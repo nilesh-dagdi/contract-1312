@@ -335,15 +335,19 @@ def reconcile_field(field: FieldDef, cands: list[Candidate], client: OllamaClien
     quote_map: dict[str, tuple[Evidence, Candidate]] = {}
     n = 0
     for c in present:
-        cid = c.source if not c.note else f"{c.source}({c.note[:40]})"
-        block: list[str] = [f"--- candidate [{cid}] role={c.role} confidence={c.confidence:.2f} ---",
-                            f"value: {c.value}"]
+        located_c = any(e.bbox for e in c.quotes)
+        reader = c.source if not c.note else f"{c.source}({c.note[:40]})"
+        block: list[str] = [f"--- candidate [{reader}] reader={c.source} role={c.role} "
+                            f"located={'true' if located_c else 'false'} ---",
+                            f"proposed_value: {c.value}"]
         for ev in c.quotes:
             n += 1
             qid = f"q{n}"
             quote_map[qid] = (ev, c)
             clause = ev.clause_id or "(none)"
-            block.append(f'quote {qid} [page {ev.page} clause {clause}]: "{ev.quote[:500]}"')
+            ev_loc = "true" if ev.bbox else "false"
+            block.append(f'quote {qid} [reader {c.source} page {ev.page} clause {clause} '
+                         f'located {ev_loc}]: "{ev.quote[:400]}"')
         quote_rows.append("\n".join(block))
     lines = "\n\n".join(quote_rows)
     user = reconcile_user(field.label, field.id, field.description, lines)
@@ -380,7 +384,7 @@ def reconcile_field(field: FieldDef, cands: list[Candidate], client: OllamaClien
         if ev.clause_id:
             clause_ids.append(ev.clause_id)
         roles.append(owner.role)
-    role = "override" if "override" in roles else "value"
+    role = "override" if "override" in roles else "base"
     if status == "present" and value and selected:
         return Candidate(
             source="reconcile", value=value, quotes=selected, confidence=0.85,
@@ -390,12 +394,12 @@ def reconcile_field(field: FieldDef, cands: list[Candidate], client: OllamaClien
         )
     if status == "not_found":
         return Candidate(
-            source="reconcile", value="", confidence=0.8, status="not_found",
-            role="not_found", note=(reason or "reconciled not_found")[:200], notes=notes,
+            source="reconcile", value="", confidence=0.6, status="not_found",
+            role="base", note=(reason or "reconciled not_found")[:200], notes=notes,
             model=str((obj.get("_meta") or {}).get("model") or ""),
         )
     return Candidate(
-        source="reconcile", value="", confidence=0.5, status="unclear", role="unclear",
+        source="reconcile", value="", confidence=0.5, status="unclear", role="base",
         notes=notes, clause_ids=list(dict.fromkeys(clause_ids)),
         note=(reason or "reconcile unclear")[:200],
         model=str((obj.get("_meta") or {}).get("model") or ""),
@@ -437,7 +441,10 @@ def crossref_follow(field: FieldDef, cands: list[Candidate], docmap, cfg: Settin
     chains: list[dict[str, Any]] = []
     queue: list[tuple[Clause, int, list[str]]] = []
     for c in cands:
-        for ref in extract_reference_strings(c.value or ""):
+        for ref in list(c.references) + extract_reference_strings(c.value or ""):
+            ref = str(ref).strip()
+            if not ref:
+                continue
             target = docmap.resolve_reference(ref)
             if target and target.id not in seen:
                 queue.append((target, 1, [ref, target.id]))

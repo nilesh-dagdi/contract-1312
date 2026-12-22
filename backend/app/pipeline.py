@@ -262,12 +262,12 @@ def _process(job_id: str, doc: dict) -> None:
                 best = next((c for c in cands if c.source in ("pass_f", "pass_t", "rule") and c.quotes), None)
                 vv = vision_verify(client, doc_dir, original, f, best, pages, cfg) if best else None
                 if vv is not None:
-                    if vv.status == "unclear":
+                    tag = (vv.note or "").split(" ", 1)[0]
+                    tag = tag.split("=", 1)[1] if "=" in tag else tag
+                    fr.checks["vision_verify"] = tag or "confirm"
+                    if tag == "contradiction":
                         fr.status = "needs_review"
                         fr.note = "Vision verification contradicted the extracted value; review."
-                        fr.checks["vision_verify"] = "contradiction"
-                    else:
-                        fr.checks["vision_verify"] = "confirm"
                 field_results.append(fr)
             else:
                 field_results.append(fr)

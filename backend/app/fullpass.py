@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
+from .attributes import render_field_spec
 from .config import Settings, get_settings
 from .docmap import Clause, DocMap
 from .fields import FIELD_BY_ID, FIELDS, FieldDef
@@ -34,6 +35,22 @@ GROUP_ORDER_T: tuple[str, ...] = tuple(reversed(GROUP_ORDER_F))
 def estimate_tokens(text: str) -> int:
     """Deterministic token estimate used for window/excerpt budgets (~4 chars/token)."""
     return max(0, math.ceil(len(text or "") / 4.0))
+
+
+# Model self-reported confidence is no longer collected (schema dropped it). These are
+# deterministic reader priors so the merge stays stable; they are NOT the model's claim.
+_MODEL_ROLES = ("base", "override", "definition", "schedule")
+
+
+def normalize_model_role(raw: Any) -> str:
+    role = str(raw or "base").strip().lower()
+    if role in ("value", "unclear", "not_found"):
+        return "base"
+    return role if role in _MODEL_ROLES else "base"
+
+
+def model_confidence(status: str) -> float:
+    return {"present": 0.8, "not_found": 0.6, "unclear": 0.5, "error": 0.0}.get(status, 0.6)
 
 
 @dataclass
@@ -344,7 +361,7 @@ def build_windows(pages: list[Page], docmap: DocMap, cfg: Settings | None = None
 
 
 def _field_spec(fields: Iterable[FieldDef]) -> str:
-    return "\n".join(f"- {f.id} ({f.label}): {f.description}" for f in fields)
+    return render_field_spec([f.id for f in fields])
 
 
 def _group_spec(fields: list[FieldDef]) -> str:
@@ -354,7 +371,7 @@ def _group_spec(fields: list[FieldDef]) -> str:
         if not fs:
             continue
         lines.append(f"Group {group}:")
-        lines.extend(f"- {f.id} ({f.label}): {f.description}" for f in fs)
+        lines.append(render_field_spec([f.id for f in fs]))
     return "\n".join(lines)
 
 
@@ -383,7 +400,9 @@ def build_pass_f_calls(pages: list[Page], docmap: DocMap, fields: list[FieldDef]
     calls: list[FullPassCall] = []
     for w in windows:
         hint = _focus_hint(docmap, fields, w.text) if cfg.focus_hints_enabled else ""
-        user = pass_f_user(w.header, w.text, spec, hint)
+        pages = ", ".join(str(n) for n in sorted({b.page for b in w.blocks}))
+        user = pass_f_user(w.header, w.text, spec, hint,
+                           idx=w.index, total=len(windows), pages=pages)
         calls.append(FullPassCall(
             window_id=w.id, groups=tuple(GROUP_FIELDS), field_ids=tuple(f.id for f in fields),
             header=w.header, part=w.text, hint=hint, user=user,
@@ -436,19 +455,13 @@ def candidates_from_fullpass(obj: dict[str, Any], window: Window, fields: list[F
         if status not in ("present", "not_found", "unclear", "error"):
             status = "unclear"
         value = re.sub(r"\s+", " ", str(item.get("value") or "")).strip()
-        role = str(item.get("role") or "value").lower()
-        if role not in ("value", "override", "unclear", "not_found"):
-            role = "value"
+        role = normalize_model_role(item.get("role"))
         if status != "present":
             value = ""
         elif not value:
-            status, role = "unclear", "unclear"
+            status, role = "unclear", "base"
         notes = str(item.get("notes") or "")[:200]
-        conf = item.get("confidence", 0.5)
-        try:
-            conf = max(0.0, min(1.0, float(conf)))
-        except (TypeError, ValueError):
-            conf = 0.5
+        references = [str(r).strip() for r in (item.get("references") or []) if str(r).strip()]
         evs = _parse_evidence(item, window)
         clause_ids: list[str] = []
         for q in item.get("quotes") or []:
@@ -458,10 +471,10 @@ def candidates_from_fullpass(obj: dict[str, Any], window: Window, fields: list[F
             if isinstance(cid, str) and cid:
                 clause_ids.append(cid)
         out[fid] = Candidate(
-            source="pass_f", value=value, quotes=evs, confidence=conf,
+            source="pass_f", value=value, quotes=evs, confidence=model_confidence(status),
             status=status, note=notes or "pass_f", role=role,
-            clause_ids=list(dict.fromkeys(clause_ids)), window_id=window.id,
-            notes=notes, model=model_used,
+            clause_ids=list(dict.fromkeys(clause_ids)), references=references,
+            window_id=window.id, notes=notes, model=model_used,
         )
     return out
 
