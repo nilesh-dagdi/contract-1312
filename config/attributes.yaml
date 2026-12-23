@@ -14,7 +14,7 @@ fields:
       definition: "The licence period."
       where: "\"Term\", \"Licence Period\", \"Effective Date\", \"Expiry\", renewal or extension."
       not: "the signature date unless it also starts the term."
-      value: "\"Start: <date or trigger> | End: <date or duration> | Duration: <text> | Renewal: <text or none>\""
+      value: "\"Start: <date or trigger> | End: <date, formula or duration> | Duration: <text> | Renewal: <text or none> | Periods: <per-title/per-schedule detail if any>\""
     typed_schema:
       type: duration_and_dates
       units: [years, months, weeks]
@@ -36,22 +36,22 @@ fields:
     synonyms: [territories expressly excluded, excluded countries, carved out territory]
     not_found_note: "No excluded territory found. Confirm the grant is not silent on exclusions."
     spec:
-      definition: "Places carved out of the Territory."
+      definition: "Places expressly carved out of the Territory."
       where: "\"excluding\", \"save for\", \"other than\", \"reserved territories\", blocked territories."
-      not: "the main territory grant."
+      not: "the main territory grant, or acknowledgements that satellite/terrestrial/mobile signals may overspill or be receivable outside the Territory."
       value: "same format as territory"
     typed_schema:
       type: territory_set
       format: iso_region_set
   permitted_languages:
-    keywords: [language, languages, licensed language, original language, hindi, tamil, telugu, english, dubbed, subtitle]
-    synonyms: [licensed language, permitted language, language of the content, language of exploitation]
-    not_found_note: "No permitted language found. Check the language and dubbing clauses."
+    keywords: [language, languages, licensed language, authorized language, authorised language, original language, hindi, tamil, telugu, english]
+    synonyms: [licensed language, permitted language, authorized language, authorised language, language of the content, language of exploitation]
+    not_found_note: "No permitted language found. Check the authorized/licensed language row or grant clause."
     spec:
-      definition: "Languages in which the granted rights may be exploited (original plus any licensed)."
-      where: "\"Licensed Language(s)\", \"Original Language\", grant and language clauses."
-      not: "dubbing and subtitling rights, which have their own fields."
-      value: "\"Granted: yes/no/unclear | Languages: <list> | Conditions: <text or n/a>\". Silence is not_found; only an explicit prohibition is \"Granted: no\"."
+      definition: "Languages in which the granted rights may be exploited (original plus any authorized or licensed)."
+      where: "\"Licensed Language(s)\", \"Authorized Language(s)\", \"Authorised Language(s)\", \"Original Language\", grant and language clauses."
+      not: "dubbing and subtitling rights or the languages into which the licensee may dub/subtitle, which have their own fields."
+      value: "<language>, <language> (short plain list only; no 'Granted:' or 'Languages:' wrapper, and no conditions)."
     typed_schema:
       type: language_set
       format: normalized_language_ids
@@ -62,8 +62,8 @@ fields:
     spec:
       definition: "Total fee and each instalment."
       where: "\"License Fee\", \"Consideration\", \"Minimum Guarantee\", payment tables, \"instalment\", \"within N days\"."
-      not: "computed totals the text does not state; read tables row by row and never merge rows."
-      value: "\"TOTAL: <currency> <amount> || T1: <label> | <amount or %> | <due date or trigger> || T2: ...\""
+      not: "computed totals the text does not state; read tables row by row and never merge rows. A rights/exploitation date table is not a payment schedule: do not use AVOD, catch-up or licence-period dates as tranche due dates unless the text labels them as payment dates."
+      value: "\"TOTAL: <currency> <amount> || T1: <label> | <amount or %> | <due date or trigger> || ... || PAYMENT: <payment terms, tax and mode>\""
     typed_schema:
       type: amount_and_schedule
       amounts: numeric_currency
@@ -76,7 +76,8 @@ fields:
       definition: "Whether the licensee may dub the content, into which languages and on what conditions."
       where: "\"Dubbing Rights\", language and dubbing clauses, deal-terms rows."
       not: "original licensed languages or subtitling."
-      value: "\"Granted: yes/no/unclear | Languages: <list or all> | Conditions: <text or n/a>\". Silence is not_found; only an explicit prohibition is \"Granted: no\"."
+      value: "\"Granted: yes/no/unclear | Languages: <list or all> | Conditions: <text or n/a>\". Silence is not_found; only an explicit prohibition is \"Granted: no\". A general obligation to dub (e.g. 'shall, where necessary, dub or subtitle') or a copyright/ownership clause about dubbing materials is NOT a grant; if that is the only dubbing reference, use \"Granted: no\" with a short condition."
+      not: "original licensed languages, subtitling, a general obligation to dub or subtitle at the licensee's cost, or ownership of dubbing scripts/sound recordings."
     typed_schema:
       type: permission_with_languages
       values: [permitted, not_permitted, conditional]
@@ -88,7 +89,8 @@ fields:
       definition: "Whether the licensee may subtitle the content, into which languages and on what conditions."
       where: "\"Subtitling Rights\", captions and sub-title clauses, deal-terms rows."
       not: "original licensed languages or dubbing."
-      value: "\"Granted: yes/no/unclear | Languages: <list or all> | Conditions: <text or n/a>\". Silence is not_found; only an explicit prohibition is \"Granted: no\"."
+      value: "\"Granted: yes/no/unclear | Languages: <list or all> | Conditions: <text or n/a>\". Silence is not_found; only an explicit prohibition is \"Granted: no\". Preserve 'and/or' for language combinations."
+      not: "original licensed languages, dubbing, a general obligation to dub or subtitle, or ownership of subtitle scripts."
     typed_schema:
       type: permission_with_languages
       values: [permitted, not_permitted, conditional]

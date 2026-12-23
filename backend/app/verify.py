@@ -71,7 +71,22 @@ def _original_language_only(value: str) -> str:
     return ", ".join(keep).strip(" .,;|")
 
 
+_PLACEHOLDER = re.compile(
+    r"^\s*(?:not_?found|none|nil|n/?a|no|tbd|unspecified|not\s+stated|not\s+specified|"
+    r"not\s+provided|channel\s+not\s+named|no\s+channel)\s*$",
+    re.I,
+)
+
+_NO_NAME = re.compile(
+    r"(?:channel|name|handle|url|link)\s+(?:is\s+)?not\s+(?:named|specified|mentioned|provided|stated|given)"
+    r"|\bno\s+(?:channel|name|handle)\b|\bto\s+be\s+(?:named|provided|confirmed)\b",
+    re.I,
+)
+
+
 def _final_value(field: FieldDef, value: str) -> str:
+    if _PLACEHOLDER.match(value):
+        return ""
     if field.id == "specific_restrictions" and value:
         value = re.sub(r"^Docusign Envelope ID:[^|]*\|\s*", "", value, flags=re.I)
         value = value.replace(" | ", " ")
@@ -82,6 +97,9 @@ def _final_value(field: FieldDef, value: str) -> str:
         value = re.sub(r"(?<=\d)[Oo](?=[\d,./-])", "0", value)
         value = re.sub(r"(?<=[\d,])[Oo](?=\d)", "0", value)
     if field.id == "permitted_languages" and value:
+        m = re.search(r"\blanguages?\s*:\s*([^|;]+)", value, re.I)
+        if m and re.match(r"\s*(?:granted|permitted|licensed|authori[sz]ed)?\s*:", value, re.I):
+            value = m.group(1).strip()
         value = _original_language_only(value)
     if field.id == "exclusivity" and value:
         m = re.search(r"(?:non[\s-]*exclusive|exclusive)\b", value, re.I)
@@ -141,20 +159,24 @@ def _shape_ok(field: FieldDef, value: str) -> bool:
         return bool(re.search(r"(?:Rs\.?|INR|USD|SGD|EUR|GBP|\u20b9|\$|\d\s*%|\d[\d,]{3,})", v, re.I))
     if field.id == "specific_restrictions":
         return bool(re.search(
-            r"(?:shall not|must not|not permitted|not allowed|prohibited|no right|restriction|condition|subject to|"
+            r"(?:shall not|must not|may not|not permitted|not allowed|prohibited|no right|restriction|condition|subject to|"
             r"no\s+(?:assignment|dubbing|sub)|without\s+prior\s+written\s+consent|must\s+confirm|delivery\s+is\s+staged)",
             v, re.I,
         ))
     if field.id == "holdback":
         return bool(re.search(
-            r"(?:hold[- ]?back|black[- ]?out|moratorium|not applicable|\d+\s*(?:days?|months?|years?)|"
-            r"time\s*bands?|competing|daypart)",
+            r"(?:hold[- ]?back|black[- ]?out|moratorium|not applicable|\bnone\b|\bn/?a\b|"
+            r"\d+\s*(?:days?|months?|years?)|time\s*bands?|competing|daypart)",
             v, re.I,
         ))
     if field.id == "permitted_languages":
         return bool(_languages(v)) or bool(re.search(r"language", v, re.I))
     if field.id == "kind_of_licensed_rights":
         return bool(re.search(r"(?:rights?|satellite|pay|cable|svod|avod|tvod|vod|ott|stream|broadcast|terrestrial|digital|internet|iptv|theatr|airborne|mobile|clip)", v, re.I))
+    if field.id in ("sub_licensee_name", "youtube_channels"):
+        if _PLACEHOLDER.match(v) or _NO_NAME.search(v):
+            return False
+        return len(v) >= 2
     return True
 
 
@@ -623,8 +645,36 @@ def _grounded(c: Candidate, field: FieldDef | None = None) -> bool:
     return any(e.bbox and (e.score or 0) >= threshold for e in c.quotes)
 
 
+def _negative_permission(value: str) -> bool:
+    return bool(re.match(r"\s*granted:\s*no\b", value or "", re.I))
+
+
+def _structured_positive(c: Candidate, field: FieldDef | None = None) -> bool:
+    """A positive grant stated by an explicit principal-terms label/table block.
+
+    Used so a bare 'Granted: no' inferred from a combined DUBBING/SUBTITLING row
+    cannot veto a separate, explicitly labelled dubbing/subtitling grant.
+    """
+    if field is None or field.id not in ("dubbing_rights", "subtitling_rights"):
+        return False
+    if c.status != "present" or not c.value or _negative_permission(c.value):
+        return False
+    if c.source != "rule":
+        return False
+    if not (("block" in c.note) or c.note.startswith("rule:table") or _is_composed(c)):
+        return False
+    return bool(re.match(r"\s*granted:\s*yes\b", c.value, re.I)
+                or re.search(r"\b(?:right|permitted|allowed|may|entitled)\b", c.value, re.I))
+
+
 def _is_composed(c: Candidate) -> bool:
-    return c.source == "rule" and c.note.startswith("rule:") and c.note.endswith("-composed")
+    if c.source != "rule" or not c.note.startswith("rule:"):
+        return False
+    return (
+        c.note.endswith("-composed")
+        or c.note == "rule:combined-av-block"
+        or "licensed-language-priority" in c.note
+    )
 
 
 def _composed_supported(c: Candidate, field: FieldDef) -> bool:
@@ -658,13 +708,16 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
                 cands = cands + [rc]
 
     present = [c for c in cands if c.status == "present" and c.value and _shape_ok(field, c.value)]
+    if any(_structured_positive(c, field) for c in present):
+        present = [c for c in present
+                   if not (_is_composed(c) and _negative_permission(c.value))]
     scored: list[tuple[float, Candidate]] = []
     for c in present:
         grounded = _grounded(c, field)
         support = value_supported(c.value, _best_haystack(c, pages_by_no)) or _composed_supported(c, field)
-        bonus = {"rule": 0.10, "r3_text": 0.08, "r2_vision": 0.06, "judge": 0.05, "human": 0.2}.get(c.source, 0.0)
+        bonus = {"rule": -0.05, "r3_text": 0.08, "r2_vision": 0.06, "judge": 0.05, "human": 0.2}.get(c.source, 0.0)
         if c.source == "rule" and "-block" in c.note and grounded:
-            bonus += 0.25  # geometry-anchored label/value pair outranks a flat-excerpt read
+            bonus += 0.08  # keep table blocks competitive without letting them veto grounded LLM reads
         score = c.confidence + bonus + (0.08 if grounded else 0.0) + (0.06 if support else 0.0)
         scored.append((score, c))
     scored.sort(key=lambda x: -x[0])
@@ -686,6 +739,10 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
     if scored:
         _, primary = scored[0]
         composed = next(((s, c) for s, c in scored if _is_composed(c) and _grounded(c, field)), None)
+        if composed is not None and _negative_permission(composed[1].value) and any(
+            _structured_positive(c, field) for c in present
+        ):
+            composed = None  # an explicit labelled grant beats the inferred negative
         if composed is not None:
             primary = composed[1]
         lang_row = next(
@@ -695,7 +752,8 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
         )
         if lang_row is not None:
             primary = lang_row
-        composed_authoritative = _is_composed(primary) and _grounded(primary, field)
+        composed_authoritative = (_is_composed(primary) and _grounded(primary, field)
+                                  and not _negative_permission(primary.value))
         lang_priority = (
             primary.source == "rule"
             and "licensed-language-priority" in primary.note
@@ -839,7 +897,9 @@ def merge_field(field: FieldDef, cands: list[Candidate], aligner: Aligner,
         # independent read; the v3 LLM passes are additive corroboration, not a
         # veto over it. Without this exemption a differently-phrased LLM read would
         # demote a correct composed value below the Phase 1 bar.
-        authoritative_rule = primary.source == "rule" and grounded and support
+        authoritative_rule = primary.source == "rule" and grounded and support and (
+            _is_composed(primary) or lang_priority or "licensed-language-priority" in primary.note
+        )
         if green and v3_active and not authoritative_rule:
             if (reconciled or primary.source == "reconcile" or len(agree_layers) < 2
                     or checks["out_of_window"]):

@@ -159,6 +159,7 @@ class OllamaClient:
         cfg = get_settings()
         self.base_url = cfg.ollama_base_url.rstrip("/")
         self.timeout = cfg.ollama_timeout_s
+        self._thinking_support: dict[str, bool] = {}
 
     def _post(self, path: str, payload: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
         url = f"{self.base_url}{path}"
@@ -204,6 +205,30 @@ class OllamaClient:
         except Exception:
             pass
         return ""
+
+    def supports_thinking(self, name: str) -> bool:
+        """Return whether the model advertises Ollama's thinking capability.
+
+        Unknown/older servers are treated as unsupported: dropping the think
+        option is safe for reasoning models while avoiding hard HTTP 400s for
+        ordinary models.
+        """
+        if not name:
+            return False
+        key = name.strip()
+        if key in self._thinking_support:
+            return self._thinking_support[key]
+        supported = False
+        try:
+            with httpx.Client(timeout=5) as client:
+                r = client.post(f"{self.base_url}/api/show", json={"model": key})
+                if r.status_code < 400:
+                    caps = r.json().get("capabilities")
+                    supported = isinstance(caps, list) and "thinking" in [str(c).lower() for c in caps]
+        except Exception:
+            supported = False
+        self._thinking_support[key] = supported
+        return supported
 
     def _payload(self, model: str, messages: list[dict[str, Any]], schema: dict[str, Any],
                  num_ctx: int, temperature: float, seed: int, num_predict: int,
@@ -261,8 +286,9 @@ class OllamaClient:
         cfg = get_settings()
         use_seed = cfg.llm_seed if seed is None else seed
         use_keep_alive = keep_alive or cfg.llm_keep_alive
+        use_think = think if (think and self.supports_thinking(model)) else None
         payload = self._payload(model, messages, schema, num_ctx, temperature,
-                                use_seed, num_predict, think, use_keep_alive, images)
+                                use_seed, num_predict, use_think, use_keep_alive, images)
         used_model = model
         fallback_used = False
         retries = 1 if cfg.llm_fallback_enabled else 0
@@ -274,9 +300,11 @@ class OllamaClient:
             except LLMError as exc:
                 last = exc
                 msg_low = str(exc).lower()
-                if payload.get("think") and "think" in msg_low and "support" in msg_low or (
-                    payload.get("think") and "think" in msg_low and "unknown" in msg_low
+                if payload.get("think") and "think" in msg_low and (
+                    "support" in msg_low or "unknown" in msg_low
                 ):
+                    log.warning("Model %s rejected thinking; retrying without it", used_model)
+                    self._thinking_support[used_model] = False
                     payload = dict(payload)
                     payload.pop("think", None)
                     try:
@@ -291,6 +319,8 @@ class OllamaClient:
                     used_model = fallback_model
                     fallback_used = True
                     payload = dict(payload, model=fallback_model)
+                    if payload.get("think") and not self.supports_thinking(fallback_model):
+                        payload.pop("think", None)
                     continue
                 raise
         else:  # pragma: no cover

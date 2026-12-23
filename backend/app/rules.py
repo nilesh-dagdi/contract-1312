@@ -191,10 +191,11 @@ DATE_RE = re.compile(r"\b(\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|Ap
 
 TERRITORY_LABEL = re.compile(r"^(territor(?:y|ies)|licensed territor(?:y|ies)|territory of licen[cs]e|territor(?:y|ies) of licen[cs]e)\.?$", re.I)
 EXCL_TERR_LABEL = re.compile(r"(excluded territor|territor(?:y|ies) exclud|excluded territor(?:y|ies))", re.I)
-LANG_LABEL = re.compile(r"^(licen[cs]ed languages?(?:\s*\(s\))?|permitted languages?|languages?(?:\s*\(s\))?|original language(?: of (?:the )?content)?|dubbing language|language of dubbing(?: rights)?(?: \(if applicable\))?|sub-?titl(?:e|ing) language|language of sub-?titl(?:e|ing))$", re.I)
+LANG_LABEL = re.compile(r"^(licen[cs]ed languages?(?:\s*\(s\))?|authori[sz]ed languages?(?:\s*\(s\))?|permitted languages?|languages?(?:\s*\(s\))?|original language(?: of (?:the )?content)?)$", re.I)
 FEE_LABEL = re.compile(r"^(licen[cs]e fee(?: and payment(?: terms?)?)?|fee|consideration|total consideration|amount|payment(?: terms?| schedule)?|tranches?|install?ments?|remuneration)$", re.I)
 DUB_LABEL = re.compile(r"^(?:language of )?dubb?ing(?: rights?| language)?(?: \(if applicable\))?$", re.I)
 SUB_LABEL = re.compile(r"^(?:languages? of )?sub-?titl(?:e|ing)?(?: rights?| language)?(?: \(if applicable\))?$", re.I)
+AV_COMBINED_LABEL = re.compile(r"^dubb?ing\s*(?:/|and|&)\s*sub-?titl(?:e|ing)?(?: rights?)?(?: \(if applicable\))?$", re.I)
 EXCL_LABEL = re.compile(r"^(?:non[- ]?)?exclusiv(?:e|ity)(?:\/non[- ]?exclusive)?$", re.I)
 HOLD_LABEL = re.compile(r"hold[- ]?back|black[- ]?out|moratorium", re.I)
 EXCL_RIGHTS_LABEL = re.compile(r"^excluded rights?$|^rights? excluded$", re.I)
@@ -511,26 +512,39 @@ def _excluded_territory(pages: list[Page]) -> list[Candidate]:
     ]
     for pat, conf in pats:
         cands += _page_candidates(pages, pat, FIELD_BY_ID["excluded_territory"], conf, value_group=1, max_hits=2)
-    return _combine(cands)
+    noise = re.compile(r"overspill|capable of reception|evad\w* geo-?block|overlapping territorial boundaries|not confined to territorial boundaries", re.I)
+    return _combine([c for c in cands if not noise.search(c.value)], max_hits=2)
 
 
 def _languages(pages: list[Page]) -> list[Candidate]:
     cands = _table_candidates(pages, LANG_LABEL, FIELD_BY_ID["permitted_languages"], 0.88, max_hits=5)
     lang_words = r"(Hindi|English|Tamil|Telugu|Malayalam|Kannada|Marathi|Bengali|Gujarati|Punjabi|Odia|Oriya|Urdu|Assamese|Bhojpuri|Devanagari|Arabic|Spanish|French|Mandarin)"
-    pats = [
-        (re.compile(rf"(?:dubb(?:ed|ing)|sub-?titl(?:ed|ing)|broadcast|exploit)[^.]{{0,80}}?\bin\s+(?:the\s+)?({lang_words}(?:\s*(?:,|and|&)\s*{lang_words})*)", re.I), 0.7),
-        (re.compile(rf"(?:language(?:s)?(?: of the (?:content|programme|program))?|licen[cs]ed languages?)(?:\s*(?:shall be|is|are|:))\s*({lang_words}(?:\s*(?:,|and|&)\s*{lang_words})*)", re.I), 0.72),
-    ]
-    for pat, conf in pats:
-        cands += _page_candidates(pages, pat, FIELD_BY_ID["permitted_languages"], conf, value_group=1, max_hits=3)
+    labeled = re.compile(rf"\b(?:licen[cs]ed|authori[sz]ed|permitted)\s+languages?(?:\s*\(s\))?\s*[:\-]?\s*({lang_words}(?:\s*(?:,|and|&|/)\s*{lang_words})*)", re.I)
+    orig = re.compile(rf"(?:original\s+language|languages?\s+of\s+the\s+(?:content|programme|program))(?:\s*(?:shall be|is|are|:))?\s*({lang_words}(?:\s*(?:,|and|&|/)\s*{lang_words})*)", re.I)
     for c in cands:
-        note = c.note.lower()
-        if "licensed language" in note or "permitted language" in note:
-            c.confidence = max(c.confidence, 0.94)
+        if "original language" in c.note.lower():
+            c.note = "rule:original-language"
+            c.confidence = 0.7
+        else:
             c.note = "rule:licensed-language-priority"
-        elif "original language" in note:
+            c.confidence = 0.94
+    for c in _page_candidates(pages, labeled, FIELD_BY_ID["permitted_languages"], 0.94, value_group=1, max_hits=3):
+        c.note = "rule:licensed-language-priority"
+        cands.append(c)
+    for c in _page_candidates(pages, orig, FIELD_BY_ID["permitted_languages"], 0.7, value_group=1, max_hits=2):
+        c.note = "rule:original-language"
+        cands.append(c)
+    other_right = re.compile(r"\b(?:sub-?titl\w*|dubb?\w*|sound recording|caption)\b", re.I)
+    out: list[Candidate] = []
+    for c in _combine(cands, max_hits=5):
+        if other_right.search(c.value):
+            continue
+        if "priority" in c.note:
+            c.confidence = max(c.confidence, 0.94)
+        elif "original" in c.note:
             c.confidence = max(0.4, c.confidence - 0.2)
-    return _combine(cands, max_hits=5)
+        out.append(c)
+    return out
 
 
 def _fees(pages: list[Page]) -> list[Candidate]:
@@ -583,8 +597,68 @@ def _fees(pages: list[Page]) -> list[Candidate]:
     return _combine(cands, max_hits=6)
 
 
+_AV_LANG = r"(?:Hindi|English|Tamil|Telugu|Malayalam|Kannada|Marathi|Bengali|Gujarati|Punjabi|Odia|Oriya|Urdu|Assamese|Bhojpuri|Arabic|Spanish|French|Mandarin)"
+
+
+def _av_languages(value: str) -> str:
+    m = re.search(rf"\bin\s+((?:{_AV_LANG})(?:\s*(?:and/or|and|or|/|,)\s*(?:{_AV_LANG}))*)", value, re.I)
+    if m:
+        return clean_value(m.group(1))
+    hits: list[str] = []
+    for h in re.findall(_AV_LANG, value, re.I):
+        h = h.title()
+        if h not in hits:
+            hits.append(h)
+    return ", ".join(hits)
+
+
+def _permission_value(granted: str, value: str, condition: str = "") -> str:
+    condition = clean_value(condition or value)
+    if len(condition) > 260:
+        condition = condition[:257].rsplit(" ", 1)[0].rstrip(",;") + "..."
+    langs = _av_languages(value) or "n/a"
+    return f"Granted: {granted} | Languages: {langs} | Conditions: {condition or 'n/a'}"
+
+
+def _combined_av_blocks(pages: list[Page]) -> tuple[list[Candidate], list[Candidate]]:
+    dubs: list[Candidate] = []
+    subs: list[Candidate] = []
+    for page in pages:
+        for label, value, bbox, units in _label_value_blocks(page, AV_COMBINED_LABEL):
+            quotes = [Evidence(page=page.number, bbox=u.bbox, quote=clean_quote(u.text), method="rule") for u in units]
+            quotes.append(Evidence(page=page.number, bbox=bbox, quote=clean_quote(value), method="rule"))
+            has_dub = bool(re.search(r"\bdubb?(?:ed|ing)?\b", value, re.I))
+            has_sub = bool(re.search(r"sub-?titl(?:e|ed|ing|es)?\b", value, re.I))
+            negative = bool(re.search(r"\b(?:shall\s+not|may\s+not|not\s+permitted|not\s+allowed|prohibited|no\s+right)\b", value, re.I))
+            if has_dub:
+                dubs.append(Candidate(source="rule", value=_permission_value("no" if negative else "yes", value),
+                                      confidence=0.86, quotes=quotes, status="present", note="rule:combined-av-block"))
+            elif has_sub:
+                dubs.append(Candidate(
+                    source="rule",
+                    value=_permission_value("no", value, "Only subtitling is granted in this combined clause; no dubbing grant is stated"),
+                    confidence=0.82, quotes=quotes, status="present", note="rule:combined-av-block",
+                ))
+            if has_sub:
+                subs.append(Candidate(source="rule", value=_permission_value("no" if negative else "yes", value),
+                                      confidence=0.86, quotes=quotes, status="present", note="rule:combined-av-block"))
+    return dubs, subs
+
+
+def _grant_sentence_ok(sentence: str, word: str) -> bool:
+    if re.search(r"\b(?:copyright|sound recording|subsisting|script of such)\b", sentence, re.I):
+        return False
+    if re.search(r"\b(?:no|not|without|prohibit|restrict)\w*\b", sentence, re.I):
+        return False
+    grant = re.search(rf"\b(?:right|permit|allow|entitle|may|option|grant)\w*\b[^.]{{0,90}}\b{word}\b|\b{word}\b[^.]{{0,60}}\b(?:right|permit|allow|entitled|may)\b", sentence, re.I)
+    obligation = re.search(rf"\bshall\b[^.]{{0,80}}\b{word}\b", sentence, re.I)
+    return bool(grant) and not (obligation and not re.search(r"\bshall\s+have\s+the\s+right\b", sentence, re.I))
+
+
 def _dubbing(pages: list[Page]) -> list[Candidate]:
     cands = _table_candidates(pages, DUB_LABEL, FIELD_BY_ID["dubbing_rights"], 0.85)
+    combined_dubs, _ = _combined_av_blocks(pages)
+    cands += combined_dubs
     for page in pages:
         for label, value, bbox, units in _label_value_blocks(page, DUB_LABEL):
             quotes = [Evidence(page=page.number, bbox=u.bbox, quote=clean_quote(u.text), method="rule") for u in units]
@@ -613,19 +687,18 @@ def _dubbing(pages: list[Page]) -> list[Candidate]:
     for page in pages:
         for s in _sentences(page):
             m = pat.search(s)
-            if not m:
+            if not m or not _grant_sentence_ok(s, "dub"):
                 continue
-            if re.search(r"(no|not|without|prohibit|restrict)", m.group(1), re.I) or re.search(
-                r"(right|permit|allow|entitle|may|shall)", m.group(1), re.I
-            ):
-                cands.append(Candidate(source="rule", value=clean_value(m.group(1)), confidence=0.62,
-                                       quotes=[Evidence(page=page.number, quote=clean_quote(s), method="rule")],
-                                       status="present", note="rule:dubbing"))
+            cands.append(Candidate(source="rule", value=clean_value(m.group(1)), confidence=0.62,
+                                   quotes=[Evidence(page=page.number, quote=clean_quote(s), method="rule")],
+                                   status="present", note="rule:dubbing"))
     return _combine(cands)
 
 
 def _subtitling(pages: list[Page]) -> list[Candidate]:
     cands = _table_candidates(pages, SUB_LABEL, FIELD_BY_ID["subtitling_rights"], 0.85)
+    _, combined_subs = _combined_av_blocks(pages)
+    cands += combined_subs
     for page in pages:
         for label, value, bbox, units in _label_value_blocks(page, SUB_LABEL):
             quotes = [Evidence(page=page.number, bbox=u.bbox, quote=clean_quote(u.text), method="rule") for u in units]
@@ -654,19 +727,32 @@ def _subtitling(pages: list[Page]) -> list[Candidate]:
     for page in pages:
         for s in _sentences(page):
             m = pat.search(s)
-            if not m:
+            if not m or not _grant_sentence_ok(s, "sub-?titl(?:e|ed|ing|es)?"):
                 continue
-            if re.search(r"(no|not|without|prohibit|restrict)", m.group(1), re.I) or re.search(
-                r"(right|permit|allow|entitle|may|shall)", m.group(1), re.I
-            ):
-                cands.append(Candidate(source="rule", value=clean_value(m.group(1)), confidence=0.62,
-                                       quotes=[Evidence(page=page.number, quote=clean_quote(s), method="rule")],
-                                       status="present", note="rule:subtitling"))
+            cands.append(Candidate(source="rule", value=clean_value(m.group(1)), confidence=0.62,
+                                   quotes=[Evidence(page=page.number, quote=clean_quote(s), method="rule")],
+                                   status="present", note="rule:subtitling"))
     return _combine(cands)
 
 
 def _exclusivity(pages: list[Page]) -> list[Candidate]:
     cands = _table_candidates(pages, EXCL_LABEL, FIELD_BY_ID["exclusivity"], 0.9)
+    # A labelled deal-terms row ("EXCLUSIVE/NON-EXCLUSIVE RIGHTS : Non-Exclusive")
+    # states the answer explicitly and beats a generic grant clause elsewhere.
+    row = re.compile(
+        r"(?:exclusiv(?:e|ity)\s*(?:/\s*non[- ]?exclusiv(?:e|ity))?"
+        r"|non[- ]?exclusiv(?:e|ity))(?:\s+rights?)?\s*[:\-]\s*(non[- ]?exclusive|exclusive)",
+        re.I,
+    )
+    for page in pages:
+        for s in _sentences(page):
+            m = row.search(s)
+            if not m:
+                continue
+            val = "Non-exclusive" if m.group(1).lower().startswith("non") else "Exclusive"
+            cands.append(Candidate(source="rule", value=val, confidence=0.92,
+                                   quotes=[Evidence(page=page.number, quote=clean_quote(s), method="rule")],
+                                   status="present", note="rule:exclusivity-row"))
     for page in pages:
         for s in _sentences(page):
             m = re.search(r"\b(non[- ]exclusive|exclusive)\b", s, re.I)
@@ -783,10 +869,17 @@ def _excluded_rights(pages: list[Page]) -> list[Candidate]:
     return _combine(cands)
 
 
+_DELETION_RE = re.compile(
+    r"shall\s+not\s+(?:be\s+)?applicable|shall\s+(?:be\s+)?(?:deleted|excluded|omitted)|"
+    r"shall\s+not\s+apply|not\s+applicable\s+to\s+this\s+agreement|deleted\s+in\s+(?:their|its)\s+entirety",
+    re.I,
+)
+
+
 def _restrictions(pages: list[Page]) -> list[Candidate]:
     cands = _table_candidates(pages, RESTR_LABEL, FIELD_BY_ID["specific_restrictions"], 0.8)
     cands += _restrictions_block(pages)
-    pat = re.compile(r"([^.]{0,80}(?:shall not|must not|not permitted|prohibited|no right to|restriction)[^.]{0,260})", re.I)
+    pat = re.compile(r"([^.]{0,80}(?:shall not|must not|may not|not permitted|not allowed|prohibited|no right to|restriction)[^.]{0,260})", re.I)
     seen: set[str] = set()
     hits: list[Candidate] = []
     for page in pages:
@@ -796,6 +889,8 @@ def _restrictions(pages: list[Page]) -> list[Candidate]:
                 continue
             val = clean_value(m.group(1))
             if val[:1].islower() or len(val) < 25:
+                continue
+            if _DELETION_RE.search(s) or _DELETION_RE.search(val):
                 continue
             key = re.sub(r"\W+", " ", val.lower())[:80]
             if key in seen:
@@ -811,7 +906,7 @@ def _restrictions(pages: list[Page]) -> list[Candidate]:
                 break
         if len(hits) >= 5:
             break
-    return _combine(cands + hits, max_hits=5)
+    return _combine([c for c in cands + hits if not _DELETION_RE.search(c.value)], max_hits=5)
 
 
 def _kind_gloss(pages: list[Page], kind: str) -> tuple[str, Evidence | None]:
@@ -859,9 +954,45 @@ def _kind_rights(pages: list[Page]) -> list[Candidate]:
     if composed:
         return composed
     cands = _table_candidates(pages, KIND_LABEL, FIELD_BY_ID["kind_of_licensed_rights"], 0.9)
+    # A labelled deal-terms row ("RIGHTS :" / "KIND OF LICENSED RIGHTS :") states the
+    # rights list explicitly; take the value block that follows it up to the next row.
+    hdr = re.compile(r"^(?:kind of\s+)?(?:licen[cs]ed\s+)?rights\s*:?\s*$", re.I)
+    numrow = re.compile(r"^\d+[.)]?\s")
+    allcaps = re.compile(r"^[A-Z][A-Z /().'-]{5,}$")
+    for page in pages:
+        lines = [u.text.strip() for u in page.units if u.text and u.text.strip()]
+        for i, line in enumerate(lines):
+            if not hdr.search(line):
+                continue
+            prev = lines[i - 1] if i > 0 else ""
+            # only treat a bare "RIGHTS" row label as the kind-of-rights deal row,
+            # not the trailing word of a compound header like "EXCLUSIVE/NON-EXCLUSIVE RIGHTS"
+            if prev and not re.fullmatch(r"\d+[.)]?", prev.strip()):
+                continue
+            val_parts: list[str] = []
+            for j in range(i + 1, min(i + 16, len(lines))):
+                ln = lines[j]
+                if ln == ":":
+                    continue
+                if numrow.match(ln) or allcaps.match(ln):
+                    break
+                val_parts.append(ln)
+                if len(" ".join(val_parts)) > 60 and ln.endswith("."):
+                    break
+            val = clean_value(" ".join(val_parts))
+            if len(val) < 4 or not re.search(r"rights?\b", val, re.I):
+                continue
+            cands.append(Candidate(
+                source="rule", value=val, confidence=0.9,
+                quotes=[Evidence(page=page.number, quote=clean_quote(val[:240]), method="rule")],
+                status="present", note="rule:kind-block",
+            ))
     for c in cands:
-        c.note = "rule:kind-block"
+        if c.note != "rule:kind-block":
+            continue
         base = re.sub(r"\s+only$", "", c.value.strip(), flags=re.I)
+        if re.search(r"\brights\b", base, re.I) and len(base) > 40:
+            continue  # already a descriptive rights list
         kind = base if re.search(r"rights?$", base, re.I) else f"{base} Rights"
         gloss, gloss_ev = _kind_gloss(pages, kind)
         count, count_ev = _kind_count(pages)

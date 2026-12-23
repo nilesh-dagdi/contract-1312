@@ -26,7 +26,6 @@ from .readers import (
     read_full_vision,
     read_text,
     read_vision,
-    vision_verify,
 )
 from .retrieve import excerpt_text, rank_pages
 from .rules import run_rules
@@ -187,7 +186,7 @@ def _process(job_id: str, doc: dict) -> None:
 
     if llm_available and cfg.v3_hybrid_enabled:
         progress(20, "repair", "Checking low-confidence OCR regions with the vision model")
-        if cfg.vision_verify_enabled and client.has_model(cfg.vlm_model) and any(p.low_conf_units for p in pages):
+        if cfg.ocr_repair_enabled and client.has_model(cfg.vlm_model) and any(p.low_conf_units for p in pages):
             rep_warnings, replacements = ocr_repair(client, doc_dir, original, pages, cfg)
             if replacements:
                 repaired = apply_ocr_replacements(pages, replacements)
@@ -211,6 +210,7 @@ def _process(job_id: str, doc: dict) -> None:
         progress(55, "reading", "Pass T: targeted clause-level read")
         pass_t, t_logs = run_pass_t(client, pages, structure, list(FIELDS), doc_languages, cfg)
         v3_logs["pass_t"] = t_logs
+        store.add_event(job_id, "reading", f"Pass T ran on {len(t_logs)} group(s)")
         full_vision: dict[str, Candidate] = {}
         if cfg.full_vision_pass:
             progress(62, "vision", "Independent full-vision read for scan quality")
@@ -244,8 +244,7 @@ def _process(job_id: str, doc: dict) -> None:
             client, pages, structure, cands_by_field, list(FIELDS), doc_languages, cfg
         )
         v3_logs["crossref"] = follow_chains
-        if follow_chains:
-            store.add_event(job_id, "verifying", f"Cross-reference follow-up on {len(follow_chains)} chain(s)")
+        store.add_event(job_id, "verifying", f"Cross-reference follow-up on {len(follow_chains)} chain(s)")
         for f in FIELDS:
             cands_by_field[f.id] = cands_by_field.get(f.id, []) + follow_extra.get(f.id, [])
 
@@ -258,19 +257,7 @@ def _process(job_id: str, doc: dict) -> None:
                 reconcile_client=client if cfg.reconcile_enabled else None,
                 languages=doc_languages,
             )
-            if cfg.vision_verify_enabled and fr.status == "present" and fr.value:
-                best = next((c for c in cands if c.source in ("pass_f", "pass_t", "rule") and c.quotes), None)
-                vv = vision_verify(client, doc_dir, original, f, best, pages, cfg) if best else None
-                if vv is not None:
-                    tag = (vv.note or "").split(" ", 1)[0]
-                    tag = tag.split("=", 1)[1] if "=" in tag else tag
-                    fr.checks["vision_verify"] = tag or "confirm"
-                    if tag == "contradiction":
-                        fr.status = "needs_review"
-                        fr.note = "Vision verification contradicted the extracted value; review."
-                field_results.append(fr)
-            else:
-                field_results.append(fr)
+            field_results.append(fr)
             continue
         cands = []
         cands.extend(rule_cands.get(f.id, []))
@@ -280,10 +267,14 @@ def _process(job_id: str, doc: dict) -> None:
             cands.append(vision_cands[f.id])
         field_results.append(merge_field(f, cands, aligner, pages_by_no))
 
+    store.add_event(job_id, "verifying", f"Merged and verified {len(field_results)} attributes")
+
     if llm_available and cfg.judge_enabled:
         to_judge = [
             r for r in field_results
-            if r.status == "needs_review" and sum(1 for c in r.candidates if c.value and c.status == "present") >= 2
+            if r.status == "needs_review"
+            and sum(1 for c in r.candidates if c.value and c.status == "present") >= 2
+            and not any(c.source == "reconcile" and c.status == "present" and c.value for c in r.candidates)
         ][:6]
         if to_judge:
             store.add_event(job_id, "verifying", f"Adjudicating {len(to_judge)} ambiguous attributes")

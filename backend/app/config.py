@@ -80,6 +80,7 @@ class Settings(BaseSettings):
     ocr_langs: str = "en,hi"
     ocr_line_conf_min: float = 0.90
     layout_engine: str = "pp-structure"
+    ocr_repair_enabled: bool = False
 
     # retrieval
     retrieval_mode: str = "bm25"
@@ -109,7 +110,7 @@ class Settings(BaseSettings):
     focus_hints_enabled: bool = False
     reconcile_enabled: bool = True
     keyword_audit_enabled: bool = True
-    vision_verify_enabled: bool = True
+    vision_verify_enabled: bool = False
     full_vision_pass: bool = False
     layout_native_tables: bool = True
 
